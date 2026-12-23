@@ -1,0 +1,33 @@
+{
+  "name": "tankforge",
+  "version": "1.0.0",
+  "description": "网页版坦克大战 · 100%还原FC经典 + AI增强 + 一键跨平台部署",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/<你的用户名>/tankforge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/<你的用户名>/tankforge/issues"
+  },
+  "homepage": "https://github.com/<你的用户名>/tankforge#readme",
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
