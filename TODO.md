@@ -35,3 +35,8 @@
 - [ ] deploy.ps1 / deploy.sh 一键构建打包部署
 - [ ] Dockerfile + GitHub Actions 自动发布
 - [ ] RELEASE.md 部署使用说明
+
+## 补充规约
+- 7. 全程默认静音:办公环境禁止任何声音输出,所有音效代码默认muted且永不自动播放
+- 8. 合规红线:不绕过企业安全管控;公司数据不进GitHub不进AI对话;项目保持100%个人原创
+- 9. tsc绿灯是commit前置条件,红灯即停

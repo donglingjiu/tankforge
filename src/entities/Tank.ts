@@ -1,4 +1,5 @@
 ﻿import Phaser from 'phaser';
+import { TILE_SIZE } from '../utils/tilemap';
 
 export enum Dir {
   UP = 0,
@@ -26,7 +27,7 @@ export class Tank extends Phaser.GameObjects.Sprite {
   drive(dir: Dir | null, dt: number, canPass: (nx: number, ny: number) => boolean): void {
     if (dir === null) return;
 
-    if (dir !== this.facing) {                      // 转向:换角度 + 垂直轴吸附半格中心(原版手感)
+    if (dir !== this.facing) {         // 转向:换角度 + 垂直轴吸附半格中心(原版手感)
       this.facing = dir;
       this.setRotation(Phaser.Math.DegToRad(dir));
       const HALF = TILE_SIZE;
@@ -37,7 +38,7 @@ export class Tank extends Phaser.GameObjects.Sprite {
       }
     }
 
-    const step = this.speed * dt;                   // 方向三角函数:0°上 90°右 180°下 270°左
+    const step = this.speed * dt;
     const rad = Phaser.Math.DegToRad(this.facing);
     const nx = this.x + Math.sin(rad) * step;
     const ny = this.y - Math.cos(rad) * step;
