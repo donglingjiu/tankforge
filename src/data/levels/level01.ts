@@ -13,5 +13,5 @@ export const LEVEL01_GRID: string[] = [
   '.B.B...S..B.B',
   '.B.B......B.B',
   '......B......',
-  '....BBEBB....'
+  '.....BEB.....'
 ];

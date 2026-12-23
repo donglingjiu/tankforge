@@ -8,9 +8,9 @@
   EAGLE = 6
 }
 
-export const HALF_GRID = 26;                      // 战场 26×26 半格
-export const TILE_SIZE = 16;                      // 每半格 16px
-export const FIELD_SIZE = HALF_GRID * TILE_SIZE;  // 416px 战场边长
+export const HALF_GRID = 26;
+export const TILE_SIZE = 16;
+export const FIELD_SIZE = HALF_GRID * TILE_SIZE;
 
 const CHAR_MAP: Record<string, TileType> = {
   '.': TileType.EMPTY,
@@ -22,7 +22,6 @@ const CHAR_MAP: Record<string, TileType> = {
   'E': TileType.EAGLE
 };
 
-// 13×13 大格 → 26×26 半格(每字符展开为 2×2)
 export function expandToHalfGrid(bigGrid: string[]): string[] {
   const out: string[] = [];
   for (const row of bigGrid) {
@@ -32,7 +31,6 @@ export function expandToHalfGrid(bigGrid: string[]): string[] {
   return out;
 }
 
-// 字符矩阵 → 地形类型矩阵
 export function parseTilemap(grid: string[]): TileType[][] {
   return grid.map(row =>
     row.split('').map(ch => {
@@ -41,4 +39,12 @@ export function parseTilemap(grid: string[]): TileType[][] {
       return t;
     })
   );
+}
+
+// 坦克不可穿越的地形(子弹规则不同:M3 单独定义)
+export function isBlocked(t: TileType): boolean {
+  return t === TileType.BRICK ||
+         t === TileType.STEEL ||
+         t === TileType.WATER ||
+         t === TileType.EAGLE;
 }
