@@ -72,6 +72,9 @@ export class GameScene extends Phaser.Scene {
   private freezeTimer = 0;
   private emoteCd = 0;
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
+  private reserveIcons: Phaser.GameObjects.Rectangle[] = [];
+  private shieldBar!: Phaser.GameObjects.Rectangle;
+  private freezeBar!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('Game');
@@ -164,7 +167,6 @@ export class GameScene extends Phaser.Scene {
       fontSize: '14px', color: '#ffc832'
     }).setOrigin(0.5).setDepth(20);
 
-    // B2:威胁灯(脉冲呼吸) + 连续数值文字
     this.threatLamp = this.add.circle(6, 22, 5, 0xffc832).setDepth(20);
     this.tweens.add({
       targets: this.threatLamp, scale: { from: 1, to: 1.5 }, duration: 600, yoyo: true, repeat: -1
@@ -173,10 +175,24 @@ export class GameScene extends Phaser.Scene {
       fontSize: '16px', color: '#ffc832'
     }).setDepth(20);
 
-    // B2:连击倒计时条(顶部中央)
     this.comboBar = this.add.rectangle(
       this.scale.width / 2, 62, CONFIG.comboBarWidth, 4, 0x7dffda, 0.9
     ).setDepth(27).setVisible(false);
+
+    // B4:敌军待命图标队列(原版致敬——每出生一台消一个)
+    this.reserveIcons = [];
+    for (let i = 0; i < this.enemiesToSpawn; i++) {
+      const icon = this.add.rectangle(
+        this.scale.width - 14, 56 + i * 12, 8, 8, 0xff4fa8
+      ).setDepth(20);
+      this.reserveIcons.push(icon);
+    }
+
+    // B4:玩家头顶双状态条(护盾青/冻结蓝,宽度按剩余时间)
+    this.shieldBar = this.add.rectangle(this.player.x, this.player.y - 22, 28, 3, 0x39ff6e, 0.9)
+      .setDepth(11).setVisible(false);
+    this.freezeBar = this.add.rectangle(this.player.x, this.player.y - 18, 28, 3, 0x4dc3ff, 0.9)
+      .setDepth(11).setVisible(false);
 
     this.add.rectangle(this.scale.width - 165, 36, 320, 44, PALETTE.battlefield, 0.55)
       .setStrokeStyle(1, PALETTE.neonCyan, 0.35).setDepth(19);
@@ -329,7 +345,6 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  // B2:导演情绪字幕(屏幕顶部中央,带冷却)
   private emote(msg: string, color: string): void {
     const t = this.add.text(this.scale.width / 2, 84, msg, {
       fontSize: '20px', color, fontStyle: 'bold'
@@ -346,7 +361,6 @@ export class GameScene extends Phaser.Scene {
     this.emote(pool[Phaser.Math.Between(0, pool.length - 1)], color);
   }
 
-  // B2:威胁值→颜色的连续插值(绿→黄→红)
   private threatColor(diff: number): number {
     const t = Phaser.Math.Clamp(
       (diff - CONFIG.difficultyMin) / (CONFIG.difficultyMax - CONFIG.difficultyMin), 0, 1
@@ -376,13 +390,12 @@ export class GameScene extends Phaser.Scene {
     if (d.hitsTaken === 0) delta += 0.10;
     else if (d.hitsTaken >= 2) {
       delta -= 0.20;
-      this.tryEmote(EMOTE.comfort, '#9fe8ff');   // B2:放水的同时安慰
+      this.tryEmote(EMOTE.comfort, '#9fe8ff');
     }
     d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, CONFIG.difficultyMin, CONFIG.difficultyMax);
     d.shots = 0;
     d.hits = 0;
     d.hitsTaken = 0;
-    // B2:威胁连续化——数值实时可见,灯色随难度连续插值
     const col = this.threatColor(d.difficulty);
     this.threatText.setText(`威胁 ${d.difficulty.toFixed(2)}`).setColor(
       '#' + col.toString(16).padStart(6, '0')
@@ -418,7 +431,10 @@ export class GameScene extends Phaser.Scene {
     this.enemies.push(e);
     this.enemiesToSpawn--;
 
-    // B2:意图可视化——出场即亮明身份
+    // B4:队列消一格
+    const gone = this.reserveIcons.pop();
+    gone?.destroy();
+
     if (kind === 'rusher') {
       this.popText(pt.x, pt.y - 24, '怒!', '#ff6b6b');
       e.setTintFill(0xff4444);
@@ -483,7 +499,7 @@ export class GameScene extends Phaser.Scene {
     this.popText(e.x, e.y - 18,
       this.combo > 1 ? `+${gained} COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
     if ((CONFIG.cheerComboSteps as readonly number[]).includes(this.combo)) {
-      this.tryEmote(EMOTE.cheer, '#7dffda');   // B2:连杀喝彩
+      this.tryEmote(EMOTE.cheer, '#7dffda');
     }
     this.burst(e.x, e.y, 0xff8844, 8);
     this.burst(e.x, e.y, PALETTE.neonCyan, 6);
@@ -508,7 +524,7 @@ export class GameScene extends Phaser.Scene {
       this.player.setPosition(this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y);
       this.playerShield = CONFIG.playerShieldAtBirth;
       if (Math.random() < CONFIG.tauntChance) {
-        this.tryEmote(EMOTE.taunt, '#ff8899');   // B2:敌人嘲讽
+        this.tryEmote(EMOTE.taunt, '#ff8899');
       }
     }
   }
@@ -529,7 +545,7 @@ export class GameScene extends Phaser.Scene {
     this.burst(ex, ey, 0xff8844, 16);
     this.burst(ex, ey, PALETTE.neonCyan, 12);
     this.popText(ex, ey - 30, '基地被毁!', '#ff5555');
-    this.tryEmote(EMOTE.eagleFall, '#ff9dc0');   // B2:基地哀悼
+    this.tryEmote(EMOTE.eagleFall, '#ff9dc0');
     this.time.delayedCall(1000, () => this.gameOver(false));
   }
 
@@ -606,6 +622,22 @@ export class GameScene extends Phaser.Scene {
     const dt = delta / 1000;
     this.playerShield = Math.max(0, this.playerShield - dt);
     this.emoteCd = Math.max(0, this.emoteCd - dt);
+
+    // B4:头顶状态条(护盾青/冻结蓝,宽度=剩余比例)
+    if (this.playerShield > 0) {
+      this.shieldBar.setVisible(true)
+        .setPosition(this.player.x, this.player.y - 22)
+        .setScale(this.playerShield / CONFIG.shieldDuration, 1);
+    } else {
+      this.shieldBar.setVisible(false);
+    }
+    if (this.freezeTimer > 0) {
+      this.freezeBar.setVisible(true)
+        .setPosition(this.player.x, this.player.y - 18)
+        .setScale(this.freezeTimer / CONFIG.freezeDuration, 1);
+    } else {
+      this.freezeBar.setVisible(false);
+    }
 
     const k = this.cursors;
     let dir: Dir | null = null;
@@ -735,7 +767,6 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // B2:连击倒计时条
     const remain = CONFIG.comboWindowMs - (this.time.now - this.lastKillAt);
     if (this.combo > 1 && remain > 0) {
       this.comboBar.setVisible(true).setScale(remain / CONFIG.comboWindowMs, 1);
@@ -744,7 +775,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hudText.setText(
-      `分数 ${this.score} · 最高 ${this.bestScore}\n场上 ${this.enemies.length} · 待命 ${this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
+      `分数 ${this.score} · 最高 ${this.bestScore}\n场上 ${this.enemies.length} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
     );
   }
 }

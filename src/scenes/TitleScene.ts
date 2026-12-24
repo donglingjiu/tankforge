@@ -2,7 +2,7 @@
 import { LEVELS } from '../data/levels';
 import { loadBest } from '../utils/storage';
 
-// B3:Title 门面——LOGO/开始/选关/最高分/操作说明
+// B4:门面升级——辉光LOGO/敌人图鉴/紧凑重排
 export class TitleScene extends Phaser.Scene {
   constructor() {
     super('Title');
@@ -25,22 +25,23 @@ export class TitleScene extends Phaser.Scene {
     fr.lineStyle(2, 0x00f0ff, 0.9);
     fr.strokeRect(24, 24, this.scale.width - 48, this.scale.height - 48);
 
-    const logo = this.add.text(cx, 110, 'TANKFORGE', {
-      fontSize: '60px', color: '#00f0ff', fontStyle: 'bold'
+    const logo = this.add.text(cx, 100, 'TANKFORGE', {
+      fontSize: '58px', color: '#00f0ff', fontStyle: 'bold'
     }).setOrigin(0.5);
+    logo.setShadow(0, 0, '#00f0ff', 18, true, true);   // 霓虹辉光
     this.tweens.add({
-      targets: logo, scale: { from: 1, to: 1.06 }, duration: 900, yoyo: true, repeat: -1
+      targets: logo, scale: { from: 1, to: 1.05 }, duration: 900, yoyo: true, repeat: -1
     });
-    this.add.text(cx, 160, '霓虹坦克 · 基地保卫战', {
+    this.add.text(cx, 148, '霓虹坦克 · 基地保卫战', {
       fontSize: '18px', color: '#ff4fa8'
     }).setOrigin(0.5);
 
     const best = loadBest();
-    this.add.text(cx, 208, best > 0 ? `历史最高 ${best}` : '尚无纪录 · 期待您开创', {
+    this.add.text(cx, 190, best > 0 ? `历史最高 ${best}` : '尚无纪录 · 期待您开创', {
       fontSize: '20px', color: best > 0 ? '#ffc832' : '#5a8a9a'
     }).setOrigin(0.5);
 
-    const start = this.add.text(cx, 272, '▶ 开始游戏（从 STAGE 1）', {
+    const start = this.add.text(cx, 240, '▶ 开始游戏（从 STAGE 1）', {
       fontSize: '24px', color: '#e8e8e8'
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     start.on('pointerover', () => start.setColor('#7dffda'));
@@ -48,7 +49,7 @@ export class TitleScene extends Phaser.Scene {
     start.on('pointerdown', () => this.scene.start('Game', { level: 0, score: 0, lives: 3 }));
 
     LEVELS.forEach((_, i) => {
-      const btn = this.add.text(cx - 160 + i * 80, 336, `S${i + 1}`, {
+      const btn = this.add.text(cx - 160 + i * 80, 292, `S${i + 1}`, {
         fontSize: '22px', color: '#9fe8ff', backgroundColor: '#0a0a14',
         padding: { x: 10, y: 6 }
       }).setOrigin(0.5).setInteractive({ useHandCursor: true });
@@ -56,15 +57,31 @@ export class TitleScene extends Phaser.Scene {
       btn.on('pointerout', () => btn.setColor('#9fe8ff'));
       btn.on('pointerdown', () => this.scene.start('Game', { level: i, score: 0, lives: 3 }));
     });
-    this.add.text(cx, 374, '—— 选关练习 ——', {
+    this.add.text(cx, 330, '—— 选关练习 ——', {
       fontSize: '14px', color: '#5a8a9a'
     }).setOrigin(0.5);
 
-    this.add.text(cx, 420, '方向键/WASD 机动 · SPACE 开炮 · ESC 暂停', {
-      fontSize: '16px', color: '#9fe8ff'
-    }).setOrigin(0.5);
-    this.add.text(cx, 448, '金色基地被毁即败 · 敌人也会有情绪', {
+    // B4:敌人图鉴(横排三列——认识你的对手)
+    this.add.text(cx, 356, '—— 敌军图鉴 ——', {
       fontSize: '14px', color: '#5a8a9a'
+    }).setOrigin(0.5);
+    const rosters = [
+      { x: cx - 220, color: 0xff4fa8, name: '巡逻兵', desc: '游走伺机' },
+      { x: cx,       color: 0xff8a3c, name: '突击兵', desc: '直扑老鹰' },
+      { x: cx + 220, color: 0xa86bff, name: '狙击手', desc: '预判拦截' }
+    ];
+    rosters.forEach(r => {
+      this.add.rectangle(r.x, 388, 12, 12, r.color).setDepth(1);
+      this.add.text(r.x, 388, r.name, {
+        fontSize: '17px', color: '#e8e8e8', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(2);
+      this.add.text(r.x, 408, r.desc, {
+        fontSize: '13px', color: '#5a8a9a'
+      }).setOrigin(0.5);
+    });
+
+    this.add.text(cx, 444, '方向键/WASD 机动 · SPACE 开炮 · ESC 暂停 · 金色基地被毁即败', {
+      fontSize: '15px', color: '#9fe8ff'
     }).setOrigin(0.5);
   }
 }
