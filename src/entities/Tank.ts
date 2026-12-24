@@ -9,7 +9,7 @@ export enum Dir {
 }
 
 export class Tank extends Phaser.GameObjects.Sprite {
-  readonly speed = 90;                 // 像素/秒
+  speed = 90;                          // M2-C:可写,三型敌人速度不同
   private facing: Dir = Dir.UP;
 
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string) {
@@ -23,7 +23,6 @@ export class Tank extends Phaser.GameObjects.Sprite {
     return this.facing;
   }
 
-  // 炮口位置:车体前缘 16px
   muzzle(): { x: number; y: number } {
     const rad = Phaser.Math.DegToRad(this.facing);
     return { x: this.x + Math.sin(rad) * 16, y: this.y - Math.cos(rad) * 16 };
@@ -32,7 +31,7 @@ export class Tank extends Phaser.GameObjects.Sprite {
   drive(dir: Dir | null, dt: number, canPass: (nx: number, ny: number) => boolean): void {
     if (dir === null) return;
 
-    if (dir !== this.facing) {         // 转向:换角度 + 垂直轴吸附半格中心(原版手感)
+    if (dir !== this.facing) {
       this.facing = dir;
       this.setRotation(Phaser.Math.DegToRad(dir));
       const HALF = TILE_SIZE;

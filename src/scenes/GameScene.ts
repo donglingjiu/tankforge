@@ -3,7 +3,7 @@ import { LEVEL01_GRID } from '../data/levels/level01';
 import { expandToHalfGrid, parseTilemap, TileType, isBlocked, TILE_SIZE, FIELD_SIZE } from '../utils/tilemap';
 import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
-import { EnemyTank } from '../entities/EnemyTank';
+import { EnemyTank, EnemyType } from '../entities/EnemyTank';
 
 const PALETTE = {
   outerSpace: 0x070710,
@@ -41,10 +41,12 @@ export class GameScene extends Phaser.Scene {
   private playerShield = 0;
   private ended = false;
   private hudText!: Phaser.GameObjects.Text;
+  private threatText!: Phaser.GameObjects.Text;
   private score = 0;
   private combo = 0;
   private lastKillAt = 0;
   private freeze = 0;
+  private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
   constructor() {
     super('Game');
@@ -64,6 +66,7 @@ export class GameScene extends Phaser.Scene {
     this.combo = 0;
     this.lastKillAt = 0;
     this.freeze = 0;
+    this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVEL01_GRID));
     this.offX = (this.scale.width - FIELD_SIZE) / 2;
@@ -74,7 +77,6 @@ export class GameScene extends Phaser.Scene {
       { x: this.offX + 400, y: this.offY + 16 }
     ];
 
-    // 深空底 + 星尘(战场外氛围层)
     const bg = this.add.graphics();
     bg.fillStyle(PALETTE.outerSpace, 1);
     bg.fillRect(0, 0, this.scale.width, this.scale.height);
@@ -86,7 +88,6 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
-    // 战场底 + 全息网格 + 霓虹边框(glow双层)
     const frame = this.add.graphics();
     frame.fillStyle(PALETTE.battlefield, 1);
     frame.fillRect(this.offX, this.offY, FIELD_SIZE, FIELD_SIZE);
@@ -121,12 +122,16 @@ export class GameScene extends Phaser.Scene {
     this.player = new Tank(this, this.offX + 144, this.offY + 400, 'tank');
     this.playerShield = 2;
 
-    this.add.text(this.scale.width / 2, 14, 'M2-B · 霓虹赛博', {
+    this.add.text(this.scale.width / 2, 14, 'M2-C · AI 导演', {
       fontSize: '18px', color: '#5a8a9a'
     }).setOrigin(0.5).setDepth(20);
     this.add.text(this.scale.width / 2, this.scale.height - 10, '金色块 = 老鹰基地 · 护住它', {
       fontSize: '14px', color: '#ffc832'
     }).setOrigin(0.5).setDepth(20);
+
+    this.threatText = this.add.text(12, 14, '威胁 中', {
+      fontSize: '16px', color: '#ffc832'
+    }).setDepth(20);
 
     this.add.rectangle(this.scale.width - 137, 27, 250, 26, PALETTE.battlefield, 0.55)
       .setStrokeStyle(1, PALETTE.neonCyan, 0.35).setDepth(19);
@@ -167,7 +172,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // 双套霓虹坦克纹理(玩家青绿 / 敌人品红)
+  // 四套纹理:玩家青绿 / 巡逻品红 / 突击橙 / 狙击紫
   private makeTankTextures(): void {
     const mk = (key: string, body: number, dark: number, core: number,
                 barrel: number, track: number, teeth: number): void => {
@@ -191,8 +196,10 @@ export class GameScene extends Phaser.Scene {
       g.generateTexture(key, 32, 32);
       g.destroy();
     };
-    mk('tank',      0x2ee6a8, 0x157a54, 0x8affd0, 0xbffff0, 0x2a3340, 0x4a5a70);
-    mk('tankEnemy', 0xff4fa8, 0x8a1e56, 0xffb3dc, 0xffd6ec, 0x3a2438, 0x6a4a66);
+    mk('tank',       0x2ee6a8, 0x157a54, 0x8affd0, 0xbffff0, 0x2a3340, 0x4a5a70);
+    mk('tankEnemy',  0xff4fa8, 0x8a1e56, 0xffb3dc, 0xffd6ec, 0x3a2438, 0x6a4a66);
+    mk('tankRush',   0xff8a3c, 0x8a4a1e, 0xffd0a8, 0xffe8d0, 0x3a2a24, 0x6a5a50);
+    mk('tankSniper', 0xa86bff, 0x4a2e8a, 0xd8bfff, 0xe8dcff, 0x2a2438, 0x5a4a66);
   }
 
   private canPass(nx: number, ny: number): boolean {
@@ -243,7 +250,6 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // 双层闪光:白核 + 霓虹光环扩散
   private flash(x: number, y: number, radius = 6): void {
     const halo = this.add.circle(x, y, radius + 4, PALETTE.neonCyan, 0.35).setDepth(7);
     this.tweens.add({ targets: halo, scale: 3, alpha: 0, duration: 220, onComplete: () => halo.destroy() });
@@ -271,6 +277,39 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(90, () => t.setScale(1, 1));
   }
 
+  // AI 导演:每10秒评估,平滑调压
+  private assessDirector(): void {
+    const d = this.director;
+    let delta = 0;
+    if (d.shots >= 5) {
+      const acc = d.hits / d.shots;
+      if (acc > 0.5) delta += 0.15;
+      else if (acc < 0.2) delta -= 0.15;
+    }
+    if (d.hitsTaken === 0) delta += 0.10;
+    else if (d.hitsTaken >= 2) delta -= 0.20;
+    d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, 0.6, 1.6);
+    d.shots = 0;
+    d.hits = 0;
+    d.hitsTaken = 0;
+    const lv = d.difficulty >= 1.3 ? '高' : d.difficulty <= 0.85 ? '低' : '中';
+    const color = d.difficulty >= 1.3 ? '#ff6b6b' : d.difficulty <= 0.85 ? '#7dffda' : '#ffc832';
+    this.threatText.setText(`威胁 ${lv}`).setColor(color);
+  }
+
+  private maxEnemies(): number {
+    const d = this.director.difficulty;
+    return d < 0.85 ? 2 : d > 1.25 ? 4 : 3;
+  }
+
+  private pickEnemyType(): EnemyType {
+    const roll = Math.random();
+    if (roll < 0.25) return 'sniper';
+    const rushCut = this.director.difficulty > 1.2 ? 0.55 : 0.40;
+    if (roll < rushCut) return 'rusher';
+    return 'patrol';
+  }
+
   private spawnEnemy(): void {
     if (this.enemiesToSpawn <= 0) return;
     const pt = this.spawnPoints[this.spawnIndex % 3];
@@ -278,7 +317,7 @@ export class GameScene extends Phaser.Scene {
     const occupied = this.enemies.some(e => Math.hypot(e.x - pt.x, e.y - pt.y) < 40) ||
                      Math.hypot(this.player.x - pt.x, this.player.y - pt.y) < 40;
     if (occupied) return;
-    const e = new EnemyTank(this, pt.x, pt.y);
+    const e = new EnemyTank(this, pt.x, pt.y, this.pickEnemyType());
     e.onFireRequest = t => this.enemyFire(t);
     this.enemies.push(e);
     this.enemiesToSpawn--;
@@ -294,6 +333,7 @@ export class GameScene extends Phaser.Scene {
   private killEnemy(e: EnemyTank): void {
     this.freeze = 90;
     this.cameras.main.shake(150, 0.008);
+    this.director.hits++;                       // 导演统计:玩家命中
     const now = this.time.now;
     this.combo = now - this.lastKillAt < 2000 ? this.combo + 1 : 1;
     this.lastKillAt = now;
@@ -302,7 +342,7 @@ export class GameScene extends Phaser.Scene {
     this.popText(e.x, e.y - 18,
       this.combo > 1 ? `+${gained}  COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
     this.burst(e.x, e.y, 0xff8844, 8);
-    this.burst(e.x, e.y, PALETTE.neonCyan, 6);      // 双色爆:橙红火花+青色电弧
+    this.burst(e.x, e.y, PALETTE.neonCyan, 6);
     this.flash(e.x, e.y, 10);
     e.destroy();
     this.enemies = this.enemies.filter(x => x !== e);
@@ -311,6 +351,7 @@ export class GameScene extends Phaser.Scene {
 
   private hitPlayer(): void {
     this.lives--;
+    this.director.hitsTaken++;                  // 导演统计:玩家受击
     this.cameras.main.shake(220, 0.012);
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
@@ -338,6 +379,7 @@ export class GameScene extends Phaser.Scene {
     if (this.playerBullet) return;
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
+    this.director.shots++;                      // 导演统计:玩家开火
     this.recoil(this.player);
     this.flash(m.x, m.y, 4);
   }
@@ -368,9 +410,15 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: dust, alpha: 0, duration: 300, onComplete: () => dust.destroy() });
     }
 
+    this.director.assessTimer -= dt;
+    if (this.director.assessTimer <= 0) {
+      this.director.assessTimer = 10;
+      this.assessDirector();
+    }
+
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.enemies.length < 3) {
-      this.spawnTimer = 3;
+    if (this.spawnTimer <= 0 && this.enemies.length < this.maxEnemies()) {
+      this.spawnTimer = 3 / this.director.difficulty;    // 难度↑ → 出兵更快
       this.spawnEnemy();
     }
 
@@ -387,7 +435,7 @@ export class GameScene extends Phaser.Scene {
     const pb = this.playerBullet;
     if (pb) {
       const front = pb.step(dt);
-      if (Math.random() < 0.35) this.trail(pb.x, pb.y, PALETTE.neonCyan);   // 霓虹青弹道
+      if (Math.random() < 0.35) this.trail(pb.x, pb.y, PALETTE.neonCyan);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
@@ -415,7 +463,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       const front = b.step(dt);
-      if (Math.random() < 0.35) this.trail(b.x, b.y, 0xff4fa8);             // 品红弹道
+      if (Math.random() < 0.35) this.trail(b.x, b.y, 0xff4fa8);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
