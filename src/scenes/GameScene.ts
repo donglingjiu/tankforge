@@ -1,5 +1,5 @@
 ﻿import Phaser from 'phaser';
-import { LEVEL01_GRID } from '../data/levels/level01';
+import { LEVELS } from '../data/levels';
 import { expandToHalfGrid, parseTilemap, TileType, isBlocked, TILE_SIZE, FIELD_SIZE } from '../utils/tilemap';
 import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
@@ -20,6 +20,12 @@ const COLORS: Partial<Record<TileType, number>> = {
   [TileType.ICE]: 0xcfeef5,
   [TileType.EAGLE]: 0xffc832
 };
+
+interface SceneInit {
+  level: number;
+  score: number;
+  lives: number;
+}
 
 export class GameScene extends Phaser.Scene {
   private tiles: TileType[][] = [];
@@ -46,29 +52,33 @@ export class GameScene extends Phaser.Scene {
   private combo = 0;
   private lastKillAt = 0;
   private freeze = 0;
+  private levelNo = 0;
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
   constructor() {
     super('Game');
   }
 
-  create(): void {
+  create(data: SceneInit): void {
+    // 关卡与继承状态(街机流:分数/生命跨关,败则从头)
+    this.levelNo = data?.level ?? 0;
+    this.score = data?.score ?? 0;
+    this.lives = data?.lives ?? 3;
+
     this.enemies = [];
     this.enemyBullets = [];
     this.playerBullet = null;
-    this.enemiesToSpawn = 8;
-    this.lives = 3;
+    this.enemiesToSpawn = LEVELS[this.levelNo].enemyCount;
     this.playerShield = 0;
-    this.spawnTimer = 1;
+    this.spawnTimer = 2.5;                 // 给过场牌留时间
     this.spawnIndex = 0;
     this.ended = false;
-    this.score = 0;
     this.combo = 0;
     this.lastKillAt = 0;
     this.freeze = 0;
     this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
-    this.tiles = parseTilemap(expandToHalfGrid(LEVEL01_GRID));
+    this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
     this.offX = (this.scale.width - FIELD_SIZE) / 2;
     this.offY = (this.scale.height - FIELD_SIZE) / 2;
     this.spawnPoints = [
@@ -122,7 +132,7 @@ export class GameScene extends Phaser.Scene {
     this.player = new Tank(this, this.offX + 144, this.offY + 400, 'tank');
     this.playerShield = 2;
 
-    this.add.text(this.scale.width / 2, 14, 'M2-C · AI 导演', {
+    this.add.text(this.scale.width / 2, 14, `STAGE ${this.levelNo + 1} / ${LEVELS.length}`, {
       fontSize: '18px', color: '#5a8a9a'
     }).setOrigin(0.5).setDepth(20);
     this.add.text(this.scale.width / 2, this.scale.height - 10, '金色块 = 老鹰基地 · 护住它', {
@@ -138,6 +148,20 @@ export class GameScene extends Phaser.Scene {
     this.hudText = this.add.text(this.scale.width - 12, 14, '', {
       fontSize: '16px', color: '#9fe8ff'
     }).setOrigin(1, 0).setDepth(20);
+
+    // STAGE 过场牌(FC 经典仪式感)
+    const veil = this.add.rectangle(
+      this.scale.width / 2, this.scale.height / 2,
+      this.scale.width, this.scale.height, 0x000000, 1
+    ).setDepth(40);
+    const st = this.add.text(this.scale.width / 2, this.scale.height / 2,
+      `STAGE ${this.levelNo + 1}`, {
+      fontSize: '46px', color: '#e8e8e8', fontStyle: 'bold'
+    }).setOrigin(0.5).setDepth(41);
+    this.tweens.add({
+      targets: [veil, st], alpha: 0, delay: 1200, duration: 500,
+      onComplete: () => { veil.destroy(); st.destroy(); }
+    });
   }
 
   private drawGroundTiles(): void {
@@ -172,7 +196,6 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // 四套纹理:玩家青绿 / 巡逻品红 / 突击橙 / 狙击紫
   private makeTankTextures(): void {
     const mk = (key: string, body: number, dark: number, core: number,
                 barrel: number, track: number, teeth: number): void => {
@@ -277,7 +300,6 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(90, () => t.setScale(1, 1));
   }
 
-  // AI 导演:每10秒评估,平滑调压
   private assessDirector(): void {
     const d = this.director;
     let delta = 0;
@@ -333,7 +355,7 @@ export class GameScene extends Phaser.Scene {
   private killEnemy(e: EnemyTank): void {
     this.freeze = 90;
     this.cameras.main.shake(150, 0.008);
-    this.director.hits++;                       // 导演统计:玩家命中
+    this.director.hits++;
     const now = this.time.now;
     this.combo = now - this.lastKillAt < 2000 ? this.combo + 1 : 1;
     this.lastKillAt = now;
@@ -351,7 +373,7 @@ export class GameScene extends Phaser.Scene {
 
   private hitPlayer(): void {
     this.lives--;
-    this.director.hitsTaken++;                  // 导演统计:玩家受击
+    this.director.hitsTaken++;
     this.cameras.main.shake(220, 0.012);
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
@@ -367,19 +389,31 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(win: boolean): void {
     this.ended = true;
-    const t = this.add.text(this.scale.width / 2, this.scale.height / 2,
-      win ? 'STAGE CLEAR!' : 'GAME OVER', {
+    const isLast = this.levelNo >= LEVELS.length - 1;
+    const msg = win ? (isLast ? 'ALL CLEAR!' : 'STAGE CLEAR!') : 'GAME OVER';
+    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, {
       fontSize: '48px', color: win ? '#66ff66' : '#ff5555', fontStyle: 'bold'
     }).setOrigin(0.5).setDepth(30);
     this.tweens.add({ targets: t, scale: { from: 0.6, to: 1.1 }, duration: 400, yoyo: true, repeat: -1 });
-    this.time.delayedCall(3000, () => this.scene.restart());
+
+    this.time.delayedCall(3000, () => {
+      if (!win || isLast) {
+        this.scene.start('Game', { level: 0, score: 0, lives: 3 });   // 败则从头/通关重置
+      } else {
+        this.scene.start('Game', {
+          level: this.levelNo + 1,
+          score: this.score,
+          lives: this.lives
+        });                                                            // 分数生命跨关继承
+      }
+    });
   }
 
   private fire(): void {
     if (this.playerBullet) return;
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
-    this.director.shots++;                      // 导演统计:玩家开火
+    this.director.shots++;
     this.recoil(this.player);
     this.flash(m.x, m.y, 4);
   }
@@ -418,7 +452,7 @@ export class GameScene extends Phaser.Scene {
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < this.maxEnemies()) {
-      this.spawnTimer = 3 / this.director.difficulty;    // 难度↑ → 出兵更快
+      this.spawnTimer = 3 / this.director.difficulty;
       this.spawnEnemy();
     }
 
