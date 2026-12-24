@@ -23,7 +23,12 @@ export class Tank extends Phaser.GameObjects.Sprite {
     return this.facing;
   }
 
-  // 每帧由场景调用;canPass 为地形碰撞查询回调
+  // 炮口位置:车体前缘 16px
+  muzzle(): { x: number; y: number } {
+    const rad = Phaser.Math.DegToRad(this.facing);
+    return { x: this.x + Math.sin(rad) * 16, y: this.y - Math.cos(rad) * 16 };
+  }
+
   drive(dir: Dir | null, dt: number, canPass: (nx: number, ny: number) => boolean): void {
     if (dir === null) return;
 
