@@ -2,11 +2,15 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>TankForge 坦克工坊</title>
   <style>
     html,body{margin:0;padding:0;background:#111;height:100%;display:flex;justify-content:center;align-items:center;}
     #game{width:100%;max-width:960px;aspect-ratio:2/1;}
+  </style>
+  <style>
+    html, body { touch-action: none; overscroll-behavior: none; }
+    #game canvas { touch-action: none; }
   </style>
 </head>
 <body>

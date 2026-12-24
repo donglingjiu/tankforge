@@ -75,6 +75,9 @@ export class GameScene extends Phaser.Scene {
   private reserveIcons: Phaser.GameObjects.Rectangle[] = [];
   private shieldBar!: Phaser.GameObjects.Rectangle;
   private freezeBar!: Phaser.GameObjects.Rectangle;
+  private touchDir: 'U' | 'D' | 'L' | 'R' | null = null;
+  private touchFire = false;
+  private touchBuilt = false;
 
   constructor() {
     super('Game');
@@ -211,6 +214,54 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({
       targets: [veil, st], alpha: 0, delay: 1200, duration: 500,
       onComplete: () => { veil.destroy(); st.destroy(); }
+    });
+
+    // B5:移动端触控层(首次触屏才显示——鼠标玩家零感知)
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.pointerType === 'touch' && !this.touchBuilt) this.buildTouchControls();
+    });
+  }
+
+  private buildTouchControls(): void {
+    this.touchBuilt = true;
+    const pad = (x: number, y: number, label: string, d: 'U' | 'D' | 'L' | 'R' | 'F'): void => {
+      const isFire = d === 'F';
+      const btn = this.add.rectangle(
+        x, y, isFire ? 76 : 44, isFire ? 76 : 44,
+        isFire ? 0xff4fa8 : 0x0a0a14, isFire ? 0.55 : 0.45
+      ).setStrokeStyle(2, isFire ? 0xffd6ec : PALETTE.neonCyan, 0.7).setDepth(30);
+      this.add.text(x, y, label, {
+        fontSize: isFire ? '22px' : '24px',
+        color: isFire ? '#ffd6ec' : '#9fe8ff', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(31);
+      btn.setInteractive();
+      if (isFire) {
+        btn.on('pointerdown', () => { this.touchFire = true; });
+        btn.on('pointerup', () => { this.touchFire = false; });
+        btn.on('pointerout', () => { this.touchFire = false; });
+      } else {
+        btn.on('pointerdown', () => { this.touchDir = d; });
+        btn.on('pointerup', () => { if (this.touchDir === d) this.touchDir = null; });
+        btn.on('pointerout', () => { if (this.touchDir === d) this.touchDir = null; });
+      }
+    };
+    // 左下 D-pad(战场外左区,十字布局)
+    pad(70, 356, '↑', 'U');
+    pad(70, 444, '↓', 'D');
+    pad(26, 400, '←', 'L');
+    pad(114, 400, '→', 'R');
+    // 右下 FIRE 连发钮(战场外右区)
+    pad(890, 400, 'FIRE', 'F');
+    // 右上触屏暂停入口(移动端无 ESC 键)
+    const pz = this.add.rectangle(936, 20, 40, 28, 0x0a0a14, 0.5)
+      .setStrokeStyle(1, PALETTE.neonCyan, 0.7).setDepth(30);
+    this.add.text(936, 20, '⏸', { fontSize: '16px', color: '#9fe8ff' })
+      .setOrigin(0.5).setDepth(31);
+    pz.setInteractive();
+    pz.on('pointerdown', () => {
+      if (this.ended) return;
+      this.scene.launch('Pause', { level: this.levelNo });
+      this.scene.pause();
     });
   }
 
@@ -641,10 +692,10 @@ export class GameScene extends Phaser.Scene {
 
     const k = this.cursors;
     let dir: Dir | null = null;
-    if (k.up.isDown || this.wasd['W'].isDown) dir = Dir.UP;
-    else if (k.down.isDown || this.wasd['S'].isDown) dir = Dir.DOWN;
-    else if (k.left.isDown || this.wasd['A'].isDown) dir = Dir.LEFT;
-    else if (k.right.isDown || this.wasd['D'].isDown) dir = Dir.RIGHT;
+    if (k.up.isDown || this.wasd['W'].isDown || this.touchDir === 'U') dir = Dir.UP;
+    else if (k.down.isDown || this.wasd['S'].isDown || this.touchDir === 'D') dir = Dir.DOWN;
+    else if (k.left.isDown || this.wasd['A'].isDown || this.touchDir === 'L') dir = Dir.LEFT;
+    else if (k.right.isDown || this.wasd['D'].isDown || this.touchDir === 'R') dir = Dir.RIGHT;
     this.player.drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
 
     if (dir !== null && Math.random() < CONFIG.dustChance) {
@@ -682,7 +733,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.fireKey)) this.fire();
+    if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touchFire) this.fire();
 
     const pb = this.playerBullet;
     if (pb) {

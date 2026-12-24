@@ -9,6 +9,11 @@ const config: Phaser.Types.Core.GameConfig = {
   width: 960,
   height: 480,
   parent: 'game',
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH
+  },
+  render: { pixelArt: true, roundPixels: true },
   backgroundColor: '#1a1a2e',
   scene: [BootScene, TitleScene, GameScene, PauseScene]
 };

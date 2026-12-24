@@ -80,7 +80,7 @@ export class TitleScene extends Phaser.Scene {
       }).setOrigin(0.5);
     });
 
-    this.add.text(cx, 444, '方向键/WASD 机动 · SPACE 开炮 · ESC 暂停 · 金色基地被毁即败', {
+    this.add.text(cx, 444, '方向键/WASD 机动 · 触屏有虚拟按键 · 基地被毁即败 · 手机请横屏', {
       fontSize: '15px', color: '#9fe8ff'
     }).setOrigin(0.5);
   }
