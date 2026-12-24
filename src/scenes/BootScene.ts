@@ -2,6 +2,13 @@
 
 // B3:点火片头——1.8s 后交给 Title 门面(M1 时代标语退役)
 export class BootScene extends Phaser.Scene {
+  preload(): void {
+    this.load.svg('tank', 'assets/tank-player.svg', { width: 32, height: 32 });
+    this.load.svg('tankEnemy', 'assets/enemy-patrol.svg', { width: 32, height: 32 });
+    this.load.svg('tankRush', 'assets/enemy-rusher.svg', { width: 32, height: 32 });
+    this.load.svg('tankSniper', 'assets/enemy-sniper.svg', { width: 32, height: 32 });
+  }
+
   constructor() {
     super('Boot');
   }
