@@ -40,6 +40,13 @@ interface SceneInit {
 }
 
 export class GameScene extends Phaser.Scene {
+  preload(): void {
+    this.load.svg('tank', 'assets/tank-player.svg', { width: 32, height: 32 });
+    this.load.svg('tankEnemy', 'assets/enemy-patrol.svg', { width: 32, height: 32 });
+    this.load.svg('tankRush', 'assets/enemy-rusher.svg', { width: 32, height: 32 });
+    this.load.svg('tankSniper', 'assets/enemy-sniper.svg', { width: 32, height: 32 });
+  }
+
   private tiles: TileType[][] = [];
   private offX = 0;
   private offY = 0;
