@@ -53,6 +53,7 @@ export class GameScene extends Phaser.Scene {
   private lastKillAt = 0;
   private freeze = 0;
   private levelNo = 0;
+  private bestScore = 0;
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
   constructor() {
@@ -60,17 +61,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: SceneInit): void {
-    // 关卡与继承状态(街机流:分数/生命跨关,败则从头)
     this.levelNo = data?.level ?? 0;
     this.score = data?.score ?? 0;
     this.lives = data?.lives ?? 3;
+    this.bestScore = Number(localStorage.getItem('tankforge.best') ?? 0);
 
     this.enemies = [];
     this.enemyBullets = [];
     this.playerBullet = null;
     this.enemiesToSpawn = LEVELS[this.levelNo].enemyCount;
     this.playerShield = 0;
-    this.spawnTimer = 2.5;                 // 给过场牌留时间
+    this.spawnTimer = 2.5;
     this.spawnIndex = 0;
     this.ended = false;
     this.combo = 0;
@@ -135,7 +136,7 @@ export class GameScene extends Phaser.Scene {
     this.add.text(this.scale.width / 2, 14, `STAGE ${this.levelNo + 1} / ${LEVELS.length}`, {
       fontSize: '18px', color: '#5a8a9a'
     }).setOrigin(0.5).setDepth(20);
-    this.add.text(this.scale.width / 2, this.scale.height - 10, '金色块 = 老鹰基地 · 护住它', {
+    this.add.text(this.scale.width / 2, this.scale.height - 10, '金色基地被毁即败 · 您的炮弹同样会毁它', {
       fontSize: '14px', color: '#ffc832'
     }).setOrigin(0.5).setDepth(20);
 
@@ -143,13 +144,12 @@ export class GameScene extends Phaser.Scene {
       fontSize: '16px', color: '#ffc832'
     }).setDepth(20);
 
-    this.add.rectangle(this.scale.width - 137, 27, 250, 26, PALETTE.battlefield, 0.55)
+    this.add.rectangle(this.scale.width - 165, 36, 320, 44, PALETTE.battlefield, 0.55)
       .setStrokeStyle(1, PALETTE.neonCyan, 0.35).setDepth(19);
     this.hudText = this.add.text(this.scale.width - 12, 14, '', {
-      fontSize: '16px', color: '#9fe8ff'
+      fontSize: '16px', color: '#9fe8ff', lineSpacing: 6
     }).setOrigin(1, 0).setDepth(20);
 
-    // STAGE 过场牌(FC 经典仪式感)
     const veil = this.add.rectangle(
       this.scale.width / 2, this.scale.height / 2,
       this.scale.width, this.scale.height, 0x000000, 1
@@ -387,26 +387,80 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  // M4:基地保卫战——老鹰被毁(敌弹或自家炮弹)立即局终
+  private eagleDestroyed(): void {
+    if (this.ended) return;
+    this.ended = true;                       // 立即冻结,防同帧双弹二爆
+    const ex = this.offX + 208;
+    const ey = this.offY + 400;
+    for (let r = 0; r < this.tiles.length; r++) {
+      for (let c = 0; c < this.tiles[r].length; c++) {
+        if (this.tiles[r][c] === TileType.EAGLE) this.tiles[r][c] = TileType.EMPTY;
+      }
+    }
+    this.drawGroundTiles();                  // 老鹰炸没了,从战场上消失
+    this.cameras.main.shake(350, 0.02);
+    this.flash(ex, ey, 16);
+    this.burst(ex, ey, 0xff8844, 16);
+    this.burst(ex, ey, PALETTE.neonCyan, 12);
+    this.popText(ex, ey - 30, '基地被毁!', '#ff5555');
+    this.time.delayedCall(1000, () => this.gameOver(false));
+  }
+
+  // M4:最高分持久化,返回是否刷新纪录
+  private settleScore(): boolean {
+    const prev = Number(localStorage.getItem('tankforge.best') ?? 0);
+    const isRecord = this.score > prev;
+    if (isRecord) localStorage.setItem('tankforge.best', String(this.score));
+    this.bestScore = Math.max(prev, this.score);
+    return isRecord;
+  }
+
   private gameOver(win: boolean): void {
     this.ended = true;
     const isLast = this.levelNo >= LEVELS.length - 1;
-    const msg = win ? (isLast ? 'ALL CLEAR!' : 'STAGE CLEAR!') : 'GAME OVER';
-    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, {
-      fontSize: '48px', color: win ? '#66ff66' : '#ff5555', fontStyle: 'bold'
-    }).setOrigin(0.5).setDepth(30);
-    this.tweens.add({ targets: t, scale: { from: 0.6, to: 1.1 }, duration: 400, yoyo: true, repeat: -1 });
 
-    this.time.delayedCall(3000, () => {
-      if (!win || isLast) {
-        this.scene.start('Game', { level: 0, score: 0, lives: 3 });   // 败则从头/通关重置
-      } else {
-        this.scene.start('Game', {
-          level: this.levelNo + 1,
-          score: this.score,
-          lives: this.lives
-        });                                                            // 分数生命跨关继承
+    if (win && isLast) {
+      const isRecord = this.settleScore();
+      const cx = this.scale.width / 2;
+      const cy = this.scale.height / 2;
+      const t1 = this.add.text(cx, cy - 64, 'ALL CLEAR!', {
+        fontSize: '52px', color: '#66ff66', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(30);
+      this.add.text(cx, cy, `最终得分 ${this.score}`, {
+        fontSize: '28px', color: '#e8e8e8'
+      }).setOrigin(0.5).setDepth(30);
+      this.add.text(cx, cy + 40,
+        isRecord ? '★ 新纪录! ★' : `历史最高 ${this.bestScore}`, {
+        fontSize: '22px', color: isRecord ? '#ffc832' : '#888899'
+      }).setOrigin(0.5).setDepth(30);
+      this.tweens.add({ targets: t1, scale: { from: 0.7, to: 1.15 }, duration: 450, yoyo: true, repeat: -1 });
+      this.time.delayedCall(4500, () => this.scene.start('Game', { level: 0, score: 0, lives: 3 }));
+    } else {
+      const isRecord = win ? false : this.settleScore();
+      const msg = win ? 'STAGE CLEAR!' : 'GAME OVER';
+      const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, {
+        fontSize: '48px', color: win ? '#66ff66' : '#ff5555', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(30);
+      this.tweens.add({ targets: t, scale: { from: 0.6, to: 1.1 }, duration: 400, yoyo: true, repeat: -1 });
+      if (!win) {
+        this.add.text(this.scale.width / 2, this.scale.height / 2 + 44,
+          isRecord ? `得分 ${this.score} · ★ 新纪录! ★` : `得分 ${this.score} · 历史最高 ${this.bestScore}`, {
+          fontSize: '20px', color: isRecord ? '#ffc832' : '#9fe8ff'
+        }).setOrigin(0.5).setDepth(30);
       }
-    });
+      this.time.delayedCall(3000, () => {
+        if (!win) {
+          this.scene.start('Game', { level: 0, score: 0, lives: 3 });
+        } else {
+          this.scene.start('Game', {
+            level: this.levelNo + 1,
+            score: this.score,
+            lives: this.lives
+          });
+        }
+      });
+    }
   }
 
   private fire(): void {
@@ -480,9 +534,14 @@ export class GameScene extends Phaser.Scene {
         this.burst(front.x, front.y, 0xff5a3c);
         this.cameras.main.shake(50, 0.002);
         pb.destroy(); this.playerBullet = null;
-      } else if (hit.tile === TileType.STEEL || hit.tile === TileType.EAGLE) {
+      } else if (hit.tile === TileType.STEEL) {
         this.flash(front.x, front.y);
         pb.destroy(); this.playerBullet = null;
+      } else if (hit.tile === TileType.EAGLE) {
+        this.eagleDestroyed();               // 自家炮弹同样能毁基地(原版铁律)
+        pb.destroy(); this.playerBullet = null;
+      } else if (hit.tile === TileType.WATER) {
+        // M4:子弹飞越水面(原版行为,显式穿透)
       } else {
         for (const e of [...this.enemies]) {
           if (!e.isShielded && this.hitTank(pb, e)) {
@@ -508,9 +567,14 @@ export class GameScene extends Phaser.Scene {
         this.burst(front.x, front.y, 0xff5a3c);
         this.cameras.main.shake(50, 0.002);
         b.destroy(); this.enemyBullets.splice(i, 1);
-      } else if (hit.tile === TileType.STEEL || hit.tile === TileType.EAGLE) {
+      } else if (hit.tile === TileType.STEEL) {
         this.flash(front.x, front.y);
         b.destroy(); this.enemyBullets.splice(i, 1);
+      } else if (hit.tile === TileType.EAGLE) {
+        this.eagleDestroyed();               // 基地亡 = 局终
+        b.destroy(); this.enemyBullets.splice(i, 1);
+      } else if (hit.tile === TileType.WATER) {
+        // M4:子弹飞越水面(显式穿透)
       } else if (this.playerShield <= 0 && this.hitTank(b, this.player)) {
         this.hitPlayer();
         b.destroy(); this.enemyBullets.splice(i, 1);
@@ -531,7 +595,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hudText.setText(
-      `分数 ${this.score} · 敌人 ${this.enemies.length + this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
+      `分数 ${this.score} · 最高 ${this.bestScore}\n敌人 ${this.enemies.length + this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
     );
   }
 }
