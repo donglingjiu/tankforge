@@ -7,6 +7,7 @@ import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
 import { EnemyTank, EnemyType } from '../entities/EnemyTank';
 import { PowerUp, PowerKind } from '../entities/PowerUp';
+import { PauseScene } from './PauseScene';
 
 const PALETTE = {
   outerSpace: 0x070710,
@@ -144,6 +145,12 @@ export class GameScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    if (!this.scene.manager.getScene('Pause')) this.scene.add('Pause', PauseScene, false);
+    this.input.keyboard!.on('keydown-ESC', () => {
+      if (this.ended) return;
+      this.scene.launch('Pause', { level: this.levelNo });
+      this.scene.pause();
+    });
 
     this.player = new Tank(
       this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank'

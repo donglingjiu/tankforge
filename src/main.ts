@@ -1,6 +1,8 @@
 ﻿import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { TitleScene } from './scenes/TitleScene';
 import { GameScene } from './scenes/GameScene';
+import { PauseScene } from './scenes/PauseScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -8,7 +10,7 @@ const config: Phaser.Types.Core.GameConfig = {
   height: 480,
   parent: 'game',
   backgroundColor: '#1a1a2e',
-  scene: [BootScene, GameScene]
+  scene: [BootScene, TitleScene, GameScene, PauseScene]
 };
 
 new Phaser.Game(config);
