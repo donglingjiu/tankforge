@@ -236,13 +236,13 @@ export class GameScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(31);
       btn.setInteractive();
       if (isFire) {
-        btn.on('pointerdown', () => { this.touchFire = true; });
-        btn.on('pointerup', () => { this.touchFire = false; });
-        btn.on('pointerout', () => { this.touchFire = false; });
+        btn.on('pointerdown', () => { this.touchFire = true; btn.setScale(0.9); btn.setFillStyle(0xff4fa8, 0.85); });
+        btn.on('pointerup', () => { this.touchFire = false; btn.setScale(1); btn.setFillStyle(0xff4fa8, 0.55); });
+        btn.on('pointerout', () => { this.touchFire = false; btn.setScale(1); btn.setFillStyle(0xff4fa8, 0.55); });
       } else {
-        btn.on('pointerdown', () => { this.touchDir = d; });
-        btn.on('pointerup', () => { if (this.touchDir === d) this.touchDir = null; });
-        btn.on('pointerout', () => { if (this.touchDir === d) this.touchDir = null; });
+        btn.on('pointerdown', () => { this.touchDir = d; btn.setScale(0.9); btn.setFillStyle(0x1e4a5a, 0.7); });
+        btn.on('pointerup', () => { if (this.touchDir === d) this.touchDir = null; btn.setScale(1); btn.setFillStyle(0x0a0a14, 0.45); });
+        btn.on('pointerout', () => { if (this.touchDir === d) this.touchDir = null; btn.setScale(1); btn.setFillStyle(0x0a0a14, 0.45); });
       }
     };
     // 左下 D-pad(战场外左区,十字布局)
@@ -478,6 +478,7 @@ export class GameScene extends Phaser.Scene {
     if (occupied) return;
     const kind = this.pickEnemyType();
     const e = new EnemyTank(this, pt.x, pt.y, kind);
+    e.setScale(kind === 'sniper' ? 1.08 : kind === 'rusher' ? 0.86 : 1);
     e.onFireRequest = t => this.enemyFire(t);
     this.enemies.push(e);
     this.enemiesToSpawn--;
@@ -541,21 +542,32 @@ export class GameScene extends Phaser.Scene {
   private killEnemy(e: EnemyTank): void {
     this.freeze = CONFIG.hitStopMs;
     this.cameras.main.shake(CONFIG.shakeKill.dur, CONFIG.shakeKill.int);
+    this.cameras.main.setZoom(1.035);
+    this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 150, ease: 'Sine.easeOut' });
     this.director.hits++;
     const now = this.time.now;
     this.combo = now - this.lastKillAt < CONFIG.comboWindowMs ? this.combo + 1 : 1;
     this.lastKillAt = now;
     const gained = 100 * this.combo;
     this.score += gained;
-    this.popText(e.x, e.y - 18,
-      this.combo > 1 ? `+${gained} COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
+    if (this.combo > 1) {
+      this.popText(e.x, e.y - 18, `+${gained}`, '#7dffda');
+      const cb = this.add.text(e.x, e.y - 34, `COMBO ×${this.combo}`, {
+        fontSize: `${16 + Math.min(this.combo, 6) * 4}px`, color: '#7dffda', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(26);
+      this.tweens.add({ targets: cb, scale: { from: 1.8, to: 1 }, duration: 200, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: cb, y: e.y - 60, alpha: 0, delay: 380, duration: 320, onComplete: () => cb.destroy() });
+    } else {
+      this.popText(e.x, e.y - 18, `+${gained}`, '#7dffda');
+    }
     if ((CONFIG.cheerComboSteps as readonly number[]).includes(this.combo)) {
       this.tryEmote(EMOTE.cheer, '#7dffda');
     }
     this.burst(e.x, e.y, 0xff8844, 8);
     this.burst(e.x, e.y, PALETTE.neonCyan, 6);
     this.flash(e.x, e.y, 10);
-    e.destroy();
+    e.setTintFill(0xffffff);
+    this.time.delayedCall(60, () => e.destroy());
     this.enemies = this.enemies.filter(x => x !== e);
     if (Math.random() < CONFIG.dropChance && this.powerUps.length === 0) this.dropPowerUp(e.x, e.y);
     if (this.enemies.length === 0 && this.enemiesToSpawn === 0) this.gameOver(true);
@@ -569,6 +581,11 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(120, () => this.player.clearTint());
     this.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
     this.burst(this.player.x, this.player.y, 0xff6644, 10);
+    const vg = this.add.rectangle(
+      this.scale.width / 2, this.scale.height / 2,
+      this.scale.width, this.scale.height, 0xff3344, 0
+    ).setStrokeStyle(10, 0xff3344, 0.6).setDepth(35);
+    this.tweens.add({ targets: vg, alpha: { from: 0.85, to: 0 }, duration: 380, onComplete: () => vg.destroy() });
     if (this.lives <= 0) {
       this.gameOver(false);
     } else {
@@ -730,6 +747,9 @@ export class GameScene extends Phaser.Scene {
         e.drive(e.isShielded ? null : (want ?? e.currentDir), dt,
           (nx, ny) => this.enemyCanPass(nx, ny));
         e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
+        if (e.kind === 'rusher' && e.lastMoved && Math.random() < 0.35) {
+          this.trail(e.x, e.y, 0xff8a3c);
+        }
       }
     }
 
@@ -813,7 +833,10 @@ export class GameScene extends Phaser.Scene {
       const p = this.powerUps[i];
       if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < CONFIG.pickupRadius) {
         this.applyPower(p.kind);
-        p.destroy();
+        this.tweens.add({
+          targets: p, x: this.player.x, y: this.player.y, scale: 0.25, alpha: 0,
+          duration: 180, onComplete: () => p.destroy()
+        });
         this.powerUps.splice(i, 1);
       }
     }

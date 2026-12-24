@@ -7,14 +7,31 @@
   <style>
     html,body{margin:0;padding:0;background:#111;height:100%;display:flex;justify-content:center;align-items:center;}
     #game{width:100%;max-width:960px;aspect-ratio:2/1;}
+      #crt {
+      position: fixed; inset: 0; pointer-events: none; z-index: 999;
+      background:
+        repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0 1px, transparent 1px 3px),
+        radial-gradient(ellipse at center, transparent 52%, rgba(0,4,16,0.42) 100%);
+      animation: crtflicker 4s infinite steps(60);
+    }
+    @keyframes crtflicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.96; } }
   </style>
   <style>
     html, body { touch-action: none; overscroll-behavior: none; }
     #game canvas { touch-action: none; }
+      #crt {
+      position: fixed; inset: 0; pointer-events: none; z-index: 999;
+      background:
+        repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0 1px, transparent 1px 3px),
+        radial-gradient(ellipse at center, transparent 52%, rgba(0,4,16,0.42) 100%);
+      animation: crtflicker 4s infinite steps(60);
+    }
+    @keyframes crtflicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.96; } }
   </style>
 </head>
 <body>
   <div id="game"></div>
   <script type="module" src="/src/main.ts"></script>
+  <div id="crt"></div>
 </body>
 </html>
