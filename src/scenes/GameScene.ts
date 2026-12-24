@@ -159,7 +159,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   // 敌人专用:地形 + 不与玩家重叠
-  private enemyCanPass(e: EnemyTank, nx: number, ny: number): boolean {
+  private enemyCanPass(nx: number, ny: number): boolean {
     if (!this.canPass(nx, ny)) return false;
     if (Math.hypot(nx - this.player.x, ny - this.player.y) < 30) return false;
     return true;
@@ -275,7 +275,7 @@ export class GameScene extends Phaser.Scene {
       const want = e.decide(dt, e.lastMoved);
       const px = e.x, py = e.y;
       e.drive(e.isShielded ? null : (want ?? e.currentDir), dt,
-        (nx, ny) => this.enemyCanPass(e, nx, ny));
+        (nx, ny) => this.enemyCanPass(nx, ny));
       e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
     }
 
