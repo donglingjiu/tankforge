@@ -1,5 +1,7 @@
 ﻿import Phaser from 'phaser';
 import { LEVELS } from '../data/levels';
+import { CONFIG } from '../config';
+import { loadBest, saveBest } from '../utils/storage';
 import { expandToHalfGrid, parseTilemap, TileType, isBlocked, TILE_SIZE, FIELD_SIZE } from '../utils/tilemap';
 import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
@@ -56,8 +58,8 @@ export class GameScene extends Phaser.Scene {
   private levelNo = 0;
   private bestScore = 0;
   private powerUps: PowerUp[] = [];
-  private freezeTimer = 0;                // M5:时间冻结道具剩余时长
-  private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
+  private freezeTimer = 0;
+  private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
   constructor() {
     super('Game');
@@ -67,7 +69,7 @@ export class GameScene extends Phaser.Scene {
     this.levelNo = data?.level ?? 0;
     this.score = data?.score ?? 0;
     this.lives = data?.lives ?? 3;
-    this.bestScore = Number(localStorage.getItem('tankforge.best') ?? 0);
+    this.bestScore = loadBest();
 
     this.enemies = [];
     this.enemyBullets = [];
@@ -82,16 +84,12 @@ export class GameScene extends Phaser.Scene {
     this.freeze = 0;
     this.powerUps = [];
     this.freezeTimer = 0;
-    this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
+    this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
     this.offX = (this.scale.width - FIELD_SIZE) / 2;
     this.offY = (this.scale.height - FIELD_SIZE) / 2;
-    this.spawnPoints = [
-      { x: this.offX + 16, y: this.offY + 16 },
-      { x: this.offX + 208, y: this.offY + 16 },
-      { x: this.offX + 400, y: this.offY + 16 }
-    ];
+    this.spawnPoints = CONFIG.spawnPoints.map(p => ({ x: this.offX + p.x, y: this.offY + p.y }));
 
     const bg = this.add.graphics();
     bg.fillStyle(PALETTE.outerSpace, 1);
@@ -135,8 +133,10 @@ export class GameScene extends Phaser.Scene {
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
-    this.player = new Tank(this, this.offX + 144, this.offY + 400, 'tank');
-    this.playerShield = 2;
+    this.player = new Tank(
+      this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank'
+    );
+    this.playerShield = CONFIG.playerShieldAtBirth;
 
     this.add.text(this.scale.width / 2, 14, `STAGE ${this.levelNo + 1} / ${LEVELS.length}`, {
       fontSize: '18px', color: '#5a8a9a'
@@ -315,18 +315,20 @@ export class GameScene extends Phaser.Scene {
     }
     if (d.hitsTaken === 0) delta += 0.10;
     else if (d.hitsTaken >= 2) delta -= 0.20;
-    d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, 0.6, 1.6);
+    d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, CONFIG.difficultyMin, CONFIG.difficultyMax);
     d.shots = 0;
     d.hits = 0;
     d.hitsTaken = 0;
-    const lv = d.difficulty >= 1.3 ? '高' : d.difficulty <= 0.85 ? '低' : '中';
-    const color = d.difficulty >= 1.3 ? '#ff6b6b' : d.difficulty <= 0.85 ? '#7dffda' : '#ffc832';
+    const lv = d.difficulty >= CONFIG.threatHigh ? '高'
+             : d.difficulty <= CONFIG.threatLow ? '低' : '中';
+    const color = d.difficulty >= CONFIG.threatHigh ? '#ff6b6b'
+             : d.difficulty <= CONFIG.threatLow ? '#7dffda' : '#ffc832';
     this.threatText.setText(`威胁 ${lv}`).setColor(color);
   }
 
   private maxEnemies(): number {
     const d = this.director.difficulty;
-    return d < 0.85 ? 2 : d > 1.25 ? 4 : 3;
+    return d < CONFIG.threatLow ? 2 : d > 1.25 ? 4 : 3;
   }
 
   private pickEnemyType(): EnemyType {
@@ -357,7 +359,6 @@ export class GameScene extends Phaser.Scene {
     this.flash(m.x, m.y, 4);
   }
 
-  // M5:击杀掉落(场上单道具,位置clamp进战场)
   private dropPowerUp(x: number, y: number): void {
     const kinds: PowerKind[] = ['shield', 'freeze', 'bomb', 'life'];
     const kind = kinds[Phaser.Math.Between(0, 3)];
@@ -366,36 +367,35 @@ export class GameScene extends Phaser.Scene {
     this.powerUps.push(new PowerUp(this, px, py, kind));
   }
 
-  // M5:四种道具效果
   private applyPower(kind: PowerKind): void {
     const px = this.player.x, py = this.player.y - 24;
     switch (kind) {
       case 'shield':
-        this.playerShield = 8;
-        this.popText(px, py, '钢盔护盾 ×8s', '#7dffda');
+        this.playerShield = CONFIG.shieldDuration;
+        this.popText(px, py, `钢盔护盾 ×${CONFIG.shieldDuration}s`, '#7dffda');
         break;
       case 'freeze':
-        this.freezeTimer = 5;
+        this.freezeTimer = CONFIG.freezeDuration;
         for (const e of this.enemies) e.setAlpha(0.35);
-        this.popText(px, py, '时间冻结 ×5s', '#4dc3ff');
+        this.popText(px, py, `时间冻结 ×${CONFIG.freezeDuration}s`, '#4dc3ff');
         break;
       case 'bomb':
         this.popText(px, py, '空袭清屏!', '#ff9dc0');
         for (const e of [...this.enemies]) this.killEnemy(e);
         break;
       case 'life':
-        this.lives = Math.min(5, this.lives + 1);
+        this.lives = Math.min(CONFIG.livesMax, this.lives + 1);
         this.popText(px, py, '+1 ♥', '#ff8899');
         break;
     }
   }
 
   private killEnemy(e: EnemyTank): void {
-    this.freeze = 90;
-    this.cameras.main.shake(150, 0.008);
+    this.freeze = CONFIG.hitStopMs;
+    this.cameras.main.shake(CONFIG.shakeKill.dur, CONFIG.shakeKill.int);
     this.director.hits++;
     const now = this.time.now;
-    this.combo = now - this.lastKillAt < 2000 ? this.combo + 1 : 1;
+    this.combo = now - this.lastKillAt < CONFIG.comboWindowMs ? this.combo + 1 : 1;
     this.lastKillAt = now;
     const gained = 100 * this.combo;
     this.score += gained;
@@ -406,14 +406,14 @@ export class GameScene extends Phaser.Scene {
     this.flash(e.x, e.y, 10);
     e.destroy();
     this.enemies = this.enemies.filter(x => x !== e);
-    if (Math.random() < 0.3 && this.powerUps.length === 0) this.dropPowerUp(e.x, e.y);
+    if (Math.random() < CONFIG.dropChance && this.powerUps.length === 0) this.dropPowerUp(e.x, e.y);
     if (this.enemies.length === 0 && this.enemiesToSpawn === 0) this.gameOver(true);
   }
 
   private hitPlayer(): void {
     this.lives--;
     this.director.hitsTaken++;
-    this.cameras.main.shake(220, 0.012);
+    this.cameras.main.shake(CONFIG.shakeHurt.dur, CONFIG.shakeHurt.int);
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
     this.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
@@ -421,16 +421,16 @@ export class GameScene extends Phaser.Scene {
     if (this.lives <= 0) {
       this.gameOver(false);
     } else {
-      this.player.setPosition(this.offX + 144, this.offY + 400);
-      this.playerShield = 2;
+      this.player.setPosition(this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y);
+      this.playerShield = CONFIG.playerShieldAtBirth;
     }
   }
 
   private eagleDestroyed(): void {
     if (this.ended) return;
     this.ended = true;
-    const ex = this.offX + 208;
-    const ey = this.offY + 400;
+    const ex = this.offX + CONFIG.eagleCenter.x;
+    const ey = this.offY + CONFIG.eagleCenter.y;
     for (let r = 0; r < this.tiles.length; r++) {
       for (let c = 0; c < this.tiles[r].length; c++) {
         if (this.tiles[r][c] === TileType.EAGLE) this.tiles[r][c] = TileType.EMPTY;
@@ -446,9 +446,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private settleScore(): boolean {
-    const prev = Number(localStorage.getItem('tankforge.best') ?? 0);
+    const prev = loadBest();
     const isRecord = this.score > prev;
-    if (isRecord) localStorage.setItem('tankforge.best', String(this.score));
+    if (isRecord) saveBest(this.score);
     this.bestScore = Math.max(prev, this.score);
     return isRecord;
   }
@@ -537,11 +537,10 @@ export class GameScene extends Phaser.Scene {
 
     this.director.assessTimer -= dt;
     if (this.director.assessTimer <= 0) {
-      this.director.assessTimer = 10;
+      this.director.assessTimer = CONFIG.directorPeriodSec;
       this.assessDirector();
     }
 
-    // M5:时间冻结——敌人停摆(不动/不开火/不生成),结束时恢复
     if (this.freezeTimer > 0) {
       this.freezeTimer -= dt;
       if (this.freezeTimer <= 0) {
@@ -550,7 +549,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && this.enemies.length < this.maxEnemies()) {
-        this.spawnTimer = 3 / this.director.difficulty;
+        this.spawnTimer = CONFIG.spawnIntervalBase / this.director.difficulty;
         this.spawnEnemy();
       }
       for (const e of this.enemies) {
@@ -576,7 +575,7 @@ export class GameScene extends Phaser.Scene {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
         this.burst(front.x, front.y, 0xff5a3c);
-        this.cameras.main.shake(50, 0.002);
+        this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         pb.destroy(); this.playerBullet = null;
       } else if (hit.tile === TileType.STEEL) {
         this.flash(front.x, front.y);
@@ -609,7 +608,7 @@ export class GameScene extends Phaser.Scene {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
         this.burst(front.x, front.y, 0xff5a3c);
-        this.cameras.main.shake(50, 0.002);
+        this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.STEEL) {
         this.flash(front.x, front.y);
@@ -638,18 +637,18 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // M5:道具拾取(碾过判定)
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       const p = this.powerUps[i];
-      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < 22) {
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < CONFIG.pickupRadius) {
         this.applyPower(p.kind);
         p.destroy();
         this.powerUps.splice(i, 1);
       }
     }
 
+    // B1:HUD 信息歧义修复——场上与待命分列
     this.hudText.setText(
-      `分数 ${this.score} · 最高 ${this.bestScore}\n敌人 ${this.enemies.length + this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
+      `分数 ${this.score} · 最高 ${this.bestScore}\n场上 ${this.enemies.length} · 待命 ${this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
     );
   }
 }
