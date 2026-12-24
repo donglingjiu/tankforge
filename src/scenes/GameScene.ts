@@ -24,6 +24,14 @@ const COLORS: Partial<Record<TileType, number>> = {
   [TileType.EAGLE]: 0xffc832
 };
 
+// B2:导演情绪文案池
+const EMOTE = {
+  taunt: ['就这?', '基地在哭哦', '下一条命也不保', '盯紧你的老鹰'],
+  comfort: ['调整呼吸,再来', '稳住,能翻盘', '导演为你放水了', '深呼吸,冲'],
+  cheer: ['漂亮!', '行云流水!', '神枪手!', '无人能挡!'],
+  eagleFall: ['天塌了…', '防线告破…', '一切结束了']
+} as const;
+
 interface SceneInit {
   level: number;
   score: number;
@@ -51,6 +59,8 @@ export class GameScene extends Phaser.Scene {
   private ended = false;
   private hudText!: Phaser.GameObjects.Text;
   private threatText!: Phaser.GameObjects.Text;
+  private threatLamp!: Phaser.GameObjects.Arc;
+  private comboBar!: Phaser.GameObjects.Rectangle;
   private score = 0;
   private combo = 0;
   private lastKillAt = 0;
@@ -59,6 +69,7 @@ export class GameScene extends Phaser.Scene {
   private bestScore = 0;
   private powerUps: PowerUp[] = [];
   private freezeTimer = 0;
+  private emoteCd = 0;
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
   constructor() {
@@ -84,6 +95,7 @@ export class GameScene extends Phaser.Scene {
     this.freeze = 0;
     this.powerUps = [];
     this.freezeTimer = 0;
+    this.emoteCd = 0;
     this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
@@ -145,9 +157,19 @@ export class GameScene extends Phaser.Scene {
       fontSize: '14px', color: '#ffc832'
     }).setOrigin(0.5).setDepth(20);
 
-    this.threatText = this.add.text(12, 14, '威胁 中', {
+    // B2:威胁灯(脉冲呼吸) + 连续数值文字
+    this.threatLamp = this.add.circle(6, 22, 5, 0xffc832).setDepth(20);
+    this.tweens.add({
+      targets: this.threatLamp, scale: { from: 1, to: 1.5 }, duration: 600, yoyo: true, repeat: -1
+    });
+    this.threatText = this.add.text(16, 14, '威胁 1.00', {
       fontSize: '16px', color: '#ffc832'
     }).setDepth(20);
+
+    // B2:连击倒计时条(顶部中央)
+    this.comboBar = this.add.rectangle(
+      this.scale.width / 2, 62, CONFIG.comboBarWidth, 4, 0x7dffda, 0.9
+    ).setDepth(27).setVisible(false);
 
     this.add.rectangle(this.scale.width - 165, 36, 320, 44, PALETTE.battlefield, 0.55)
       .setStrokeStyle(1, PALETTE.neonCyan, 0.35).setDepth(19);
@@ -231,7 +253,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private canPass(nx: number, ny: number): boolean {
-    const HW = 15;
+    const HW = CONFIG.hitRadius;
     const x0 = Math.floor((nx - HW - this.offX) / TILE_SIZE);
     const x1 = Math.floor((nx + HW - this.offX) / TILE_SIZE);
     const y0 = Math.floor((ny - HW - this.offY) / TILE_SIZE);
@@ -247,7 +269,7 @@ export class GameScene extends Phaser.Scene {
 
   private enemyCanPass(nx: number, ny: number): boolean {
     if (!this.canPass(nx, ny)) return false;
-    if (Math.hypot(nx - this.player.x, ny - this.player.y) < 30) return false;
+    if (Math.hypot(nx - this.player.x, ny - this.player.y) < CONFIG.enemyNearRadius) return false;
     return true;
   }
 
@@ -260,7 +282,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private hitTank(b: Bullet, t: Tank): boolean {
-    return Math.abs(b.x - t.x) < 15 && Math.abs(b.y - t.y) < 15;
+    return Math.abs(b.x - t.x) < CONFIG.hitRadius && Math.abs(b.y - t.y) < CONFIG.hitRadius;
   }
 
   private burst(x: number, y: number, color: number, count = 6): void {
@@ -300,6 +322,37 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  // B2:导演情绪字幕(屏幕顶部中央,带冷却)
+  private emote(msg: string, color: string): void {
+    const t = this.add.text(this.scale.width / 2, 84, msg, {
+      fontSize: '20px', color, fontStyle: 'bold'
+    }).setOrigin(0.5).setDepth(28).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, duration: 180 });
+    this.time.delayedCall(1200, () => {
+      this.tweens.add({ targets: t, alpha: 0, duration: 350, onComplete: () => t.destroy() });
+    });
+  }
+
+  private tryEmote(pool: readonly string[], color: string): void {
+    if (this.emoteCd > 0 || this.ended) return;
+    this.emoteCd = CONFIG.emoteCooldownSec;
+    this.emote(pool[Phaser.Math.Between(0, pool.length - 1)], color);
+  }
+
+  // B2:威胁值→颜色的连续插值(绿→黄→红)
+  private threatColor(diff: number): number {
+    const t = Phaser.Math.Clamp(
+      (diff - CONFIG.difficultyMin) / (CONFIG.difficultyMax - CONFIG.difficultyMin), 0, 1
+    );
+    const from = t < 0.5 ? [0x39, 0xff, 0x6e] : [0xff, 0xc8, 0x32];
+    const to = t < 0.5 ? [0xff, 0xc8, 0x32] : [0xff, 0x6b, 0x6b];
+    const k = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+    const r = Math.round(from[0] + (to[0] - from[0]) * k);
+    const g = Math.round(from[1] + (to[1] - from[1]) * k);
+    const b = Math.round(from[2] + (to[2] - from[2]) * k);
+    return (r << 16) | (g << 8) | b;
+  }
+
   private recoil(t: Tank): void {
     t.setScale(1, 0.82);
     this.time.delayedCall(90, () => t.setScale(1, 1));
@@ -314,27 +367,33 @@ export class GameScene extends Phaser.Scene {
       else if (acc < 0.2) delta -= 0.15;
     }
     if (d.hitsTaken === 0) delta += 0.10;
-    else if (d.hitsTaken >= 2) delta -= 0.20;
+    else if (d.hitsTaken >= 2) {
+      delta -= 0.20;
+      this.tryEmote(EMOTE.comfort, '#9fe8ff');   // B2:放水的同时安慰
+    }
     d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, CONFIG.difficultyMin, CONFIG.difficultyMax);
     d.shots = 0;
     d.hits = 0;
     d.hitsTaken = 0;
-    const lv = d.difficulty >= CONFIG.threatHigh ? '高'
-             : d.difficulty <= CONFIG.threatLow ? '低' : '中';
-    const color = d.difficulty >= CONFIG.threatHigh ? '#ff6b6b'
-             : d.difficulty <= CONFIG.threatLow ? '#7dffda' : '#ffc832';
-    this.threatText.setText(`威胁 ${lv}`).setColor(color);
+    // B2:威胁连续化——数值实时可见,灯色随难度连续插值
+    const col = this.threatColor(d.difficulty);
+    this.threatText.setText(`威胁 ${d.difficulty.toFixed(2)}`).setColor(
+      '#' + col.toString(16).padStart(6, '0')
+    );
+    this.threatLamp.setFillStyle(col);
   }
 
   private maxEnemies(): number {
     const d = this.director.difficulty;
-    return d < CONFIG.threatLow ? 2 : d > 1.25 ? 4 : 3;
+    return d < CONFIG.threatLow ? 2
+         : d > CONFIG.maxEnemiesHighThreat ? 4 : 3;
   }
 
   private pickEnemyType(): EnemyType {
     const roll = Math.random();
-    if (roll < 0.25) return 'sniper';
-    const rushCut = this.director.difficulty > 1.2 ? 0.55 : 0.40;
+    if (roll < CONFIG.sniperWeight) return 'sniper';
+    const rushCut = this.director.difficulty > CONFIG.rushCutHighThreat
+                  ? CONFIG.rushCutHigh : CONFIG.rushCutBase;
     if (roll < rushCut) return 'rusher';
     return 'patrol';
   }
@@ -343,13 +402,28 @@ export class GameScene extends Phaser.Scene {
     if (this.enemiesToSpawn <= 0) return;
     const pt = this.spawnPoints[this.spawnIndex % 3];
     this.spawnIndex++;
-    const occupied = this.enemies.some(e => Math.hypot(e.x - pt.x, e.y - pt.y) < 40) ||
-                     Math.hypot(this.player.x - pt.x, this.player.y - pt.y) < 40;
+    const occupied = this.enemies.some(e => Math.hypot(e.x - pt.x, e.y - pt.y) < CONFIG.spawnBlockRadius) ||
+                     Math.hypot(this.player.x - pt.x, this.player.y - pt.y) < CONFIG.spawnBlockRadius;
     if (occupied) return;
-    const e = new EnemyTank(this, pt.x, pt.y, this.pickEnemyType());
+    const kind = this.pickEnemyType();
+    const e = new EnemyTank(this, pt.x, pt.y, kind);
     e.onFireRequest = t => this.enemyFire(t);
     this.enemies.push(e);
     this.enemiesToSpawn--;
+
+    // B2:意图可视化——出场即亮明身份
+    if (kind === 'rusher') {
+      this.popText(pt.x, pt.y - 24, '怒!', '#ff6b6b');
+      e.setTintFill(0xff4444);
+      this.time.delayedCall(300, () => e.clearTint());
+    } else if (kind === 'sniper') {
+      this.popText(pt.x, pt.y - 24, '狙!', '#d8bfff');
+      const line = this.add.line(0, 0, pt.x, pt.y, this.player.x, this.player.y, 0xa86bff, 0.5)
+        .setDepth(6);
+      this.tweens.add({
+        targets: line, alpha: 0, delay: 400, duration: 800, onComplete: () => line.destroy()
+      });
+    }
   }
 
   private enemyFire(t: EnemyTank): void {
@@ -401,6 +475,9 @@ export class GameScene extends Phaser.Scene {
     this.score += gained;
     this.popText(e.x, e.y - 18,
       this.combo > 1 ? `+${gained} COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
+    if ((CONFIG.cheerComboSteps as readonly number[]).includes(this.combo)) {
+      this.tryEmote(EMOTE.cheer, '#7dffda');   // B2:连杀喝彩
+    }
     this.burst(e.x, e.y, 0xff8844, 8);
     this.burst(e.x, e.y, PALETTE.neonCyan, 6);
     this.flash(e.x, e.y, 10);
@@ -423,6 +500,9 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.player.setPosition(this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y);
       this.playerShield = CONFIG.playerShieldAtBirth;
+      if (Math.random() < CONFIG.tauntChance) {
+        this.tryEmote(EMOTE.taunt, '#ff8899');   // B2:敌人嘲讽
+      }
     }
   }
 
@@ -437,11 +517,12 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.drawGroundTiles();
-    this.cameras.main.shake(350, 0.02);
+    this.cameras.main.shake(CONFIG.eagleShake.dur, CONFIG.eagleShake.int);
     this.flash(ex, ey, 16);
     this.burst(ex, ey, 0xff8844, 16);
     this.burst(ex, ey, PALETTE.neonCyan, 12);
     this.popText(ex, ey - 30, '基地被毁!', '#ff5555');
+    this.tryEmote(EMOTE.eagleFall, '#ff9dc0');   // B2:基地哀悼
     this.time.delayedCall(1000, () => this.gameOver(false));
   }
 
@@ -517,6 +598,7 @@ export class GameScene extends Phaser.Scene {
     }
     const dt = delta / 1000;
     this.playerShield = Math.max(0, this.playerShield - dt);
+    this.emoteCd = Math.max(0, this.emoteCd - dt);
 
     const k = this.cursors;
     let dir: Dir | null = null;
@@ -526,7 +608,7 @@ export class GameScene extends Phaser.Scene {
     else if (k.right.isDown || this.wasd['D'].isDown) dir = Dir.RIGHT;
     this.player.drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
 
-    if (dir !== null && Math.random() < 0.15) {
+    if (dir !== null && Math.random() < CONFIG.dustChance) {
       const dust = this.add.rectangle(
         this.player.x + Phaser.Math.Between(-6, 6),
         this.player.y + Phaser.Math.Between(-6, 6),
@@ -566,7 +648,7 @@ export class GameScene extends Phaser.Scene {
     const pb = this.playerBullet;
     if (pb) {
       const front = pb.step(dt);
-      if (Math.random() < 0.35) this.trail(pb.x, pb.y, PALETTE.neonCyan);
+      if (Math.random() < CONFIG.trailChance) this.trail(pb.x, pb.y, PALETTE.neonCyan);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
@@ -599,7 +681,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       const front = b.step(dt);
-      if (Math.random() < 0.35) this.trail(b.x, b.y, 0xff4fa8);
+      if (Math.random() < CONFIG.trailChance) this.trail(b.x, b.y, 0xff4fa8);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
@@ -627,8 +709,8 @@ export class GameScene extends Phaser.Scene {
     if (this.playerBullet) {
       for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
         const eb = this.enemyBullets[i];
-        if (Math.abs(eb.x - this.playerBullet.x) < 10 &&
-            Math.abs(eb.y - this.playerBullet.y) < 10) {
+        if (Math.abs(eb.x - this.playerBullet.x) < CONFIG.interceptRadius &&
+            Math.abs(eb.y - this.playerBullet.y) < CONFIG.interceptRadius) {
           this.flash(eb.x, eb.y, 9);
           eb.destroy(); this.enemyBullets.splice(i, 1);
           this.playerBullet.destroy(); this.playerBullet = null;
@@ -646,7 +728,14 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // B1:HUD 信息歧义修复——场上与待命分列
+    // B2:连击倒计时条
+    const remain = CONFIG.comboWindowMs - (this.time.now - this.lastKillAt);
+    if (this.combo > 1 && remain > 0) {
+      this.comboBar.setVisible(true).setScale(remain / CONFIG.comboWindowMs, 1);
+    } else {
+      this.comboBar.setVisible(false);
+    }
+
     this.hudText.setText(
       `分数 ${this.score} · 最高 ${this.bestScore}\n场上 ${this.enemies.length} · 待命 ${this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
     );
