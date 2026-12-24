@@ -66,12 +66,13 @@ export class TitleScene extends Phaser.Scene {
       fontSize: '14px', color: '#5a8a9a'
     }).setOrigin(0.5);
     const rosters = [
-      { x: cx - 220, color: 0xff4fa8, name: '巡逻兵', desc: '游走伺机' },
-      { x: cx,       color: 0xff8a3c, name: '突击兵', desc: '直扑老鹰' },
-      { x: cx + 220, color: 0xa86bff, name: '狙击手', desc: '预判拦截' }
+      { x: cx - 220, tex: 'tankEnemy', name: '巡逻兵', desc: '游走伺机' },
+      { x: cx, tex: 'tankRush', name: '突击兵', desc: '直扑老鹰' },
+      { x: cx + 220, tex: 'tankSniper', name: '狙击手', desc: '预判拦截' }
     ];
     rosters.forEach(r => {
-      this.add.rectangle(r.x - 46, 388, 10, 10, r.color);
+      this.add.rectangle(r.x - 46, 388, 28, 28).setStrokeStyle(1, 0x00f0ff, 0.55);
+      this.add.image(r.x - 46, 388, r.tex).setDisplaySize(24, 24);
       this.add.text(r.x + 8, 388, r.name, {
         fontSize: '17px', color: '#e8e8e8', fontStyle: 'bold'
       }).setOrigin(0.5);
