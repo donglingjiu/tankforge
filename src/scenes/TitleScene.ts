@@ -71,10 +71,10 @@ export class TitleScene extends Phaser.Scene {
       { x: cx + 220, color: 0xa86bff, name: '狙击手', desc: '预判拦截' }
     ];
     rosters.forEach(r => {
-      this.add.rectangle(r.x, 388, 12, 12, r.color).setDepth(1);
-      this.add.text(r.x, 388, r.name, {
+      this.add.rectangle(r.x - 46, 388, 10, 10, r.color);
+      this.add.text(r.x + 8, 388, r.name, {
         fontSize: '17px', color: '#e8e8e8', fontStyle: 'bold'
-      }).setOrigin(0.5).setDepth(2);
+      }).setOrigin(0.5);
       this.add.text(r.x, 408, r.desc, {
         fontSize: '13px', color: '#5a8a9a'
       }).setOrigin(0.5);
