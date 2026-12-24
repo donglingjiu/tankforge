@@ -4,6 +4,7 @@ import { expandToHalfGrid, parseTilemap, TileType, isBlocked, TILE_SIZE, FIELD_S
 import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
 import { EnemyTank, EnemyType } from '../entities/EnemyTank';
+import { PowerUp, PowerKind } from '../entities/PowerUp';
 
 const PALETTE = {
   outerSpace: 0x070710,
@@ -54,6 +55,8 @@ export class GameScene extends Phaser.Scene {
   private freeze = 0;
   private levelNo = 0;
   private bestScore = 0;
+  private powerUps: PowerUp[] = [];
+  private freezeTimer = 0;                // M5:时间冻结道具剩余时长
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
   constructor() {
@@ -77,6 +80,8 @@ export class GameScene extends Phaser.Scene {
     this.combo = 0;
     this.lastKillAt = 0;
     this.freeze = 0;
+    this.powerUps = [];
+    this.freezeTimer = 0;
     this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: 10 };
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
@@ -136,7 +141,7 @@ export class GameScene extends Phaser.Scene {
     this.add.text(this.scale.width / 2, 14, `STAGE ${this.levelNo + 1} / ${LEVELS.length}`, {
       fontSize: '18px', color: '#5a8a9a'
     }).setOrigin(0.5).setDepth(20);
-    this.add.text(this.scale.width / 2, this.scale.height - 10, '金色基地被毁即败 · 您的炮弹同样会毁它', {
+    this.add.text(this.scale.width / 2, this.scale.height - 10, '金色基地被毁即败 · 碾过闪烁道具获得强化', {
       fontSize: '14px', color: '#ffc832'
     }).setOrigin(0.5).setDepth(20);
 
@@ -352,6 +357,39 @@ export class GameScene extends Phaser.Scene {
     this.flash(m.x, m.y, 4);
   }
 
+  // M5:击杀掉落(场上单道具,位置clamp进战场)
+  private dropPowerUp(x: number, y: number): void {
+    const kinds: PowerKind[] = ['shield', 'freeze', 'bomb', 'life'];
+    const kind = kinds[Phaser.Math.Between(0, 3)];
+    const px = Phaser.Math.Clamp(x, this.offX + 20, this.offX + FIELD_SIZE - 20);
+    const py = Phaser.Math.Clamp(y, this.offY + 20, this.offY + FIELD_SIZE - 20);
+    this.powerUps.push(new PowerUp(this, px, py, kind));
+  }
+
+  // M5:四种道具效果
+  private applyPower(kind: PowerKind): void {
+    const px = this.player.x, py = this.player.y - 24;
+    switch (kind) {
+      case 'shield':
+        this.playerShield = 8;
+        this.popText(px, py, '钢盔护盾 ×8s', '#7dffda');
+        break;
+      case 'freeze':
+        this.freezeTimer = 5;
+        for (const e of this.enemies) e.setAlpha(0.35);
+        this.popText(px, py, '时间冻结 ×5s', '#4dc3ff');
+        break;
+      case 'bomb':
+        this.popText(px, py, '空袭清屏!', '#ff9dc0');
+        for (const e of [...this.enemies]) this.killEnemy(e);
+        break;
+      case 'life':
+        this.lives = Math.min(5, this.lives + 1);
+        this.popText(px, py, '+1 ♥', '#ff8899');
+        break;
+    }
+  }
+
   private killEnemy(e: EnemyTank): void {
     this.freeze = 90;
     this.cameras.main.shake(150, 0.008);
@@ -362,12 +400,13 @@ export class GameScene extends Phaser.Scene {
     const gained = 100 * this.combo;
     this.score += gained;
     this.popText(e.x, e.y - 18,
-      this.combo > 1 ? `+${gained}  COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
+      this.combo > 1 ? `+${gained} COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
     this.burst(e.x, e.y, 0xff8844, 8);
     this.burst(e.x, e.y, PALETTE.neonCyan, 6);
     this.flash(e.x, e.y, 10);
     e.destroy();
     this.enemies = this.enemies.filter(x => x !== e);
+    if (Math.random() < 0.3 && this.powerUps.length === 0) this.dropPowerUp(e.x, e.y);
     if (this.enemies.length === 0 && this.enemiesToSpawn === 0) this.gameOver(true);
   }
 
@@ -387,10 +426,9 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // M4:基地保卫战——老鹰被毁(敌弹或自家炮弹)立即局终
   private eagleDestroyed(): void {
     if (this.ended) return;
-    this.ended = true;                       // 立即冻结,防同帧双弹二爆
+    this.ended = true;
     const ex = this.offX + 208;
     const ey = this.offY + 400;
     for (let r = 0; r < this.tiles.length; r++) {
@@ -398,7 +436,7 @@ export class GameScene extends Phaser.Scene {
         if (this.tiles[r][c] === TileType.EAGLE) this.tiles[r][c] = TileType.EMPTY;
       }
     }
-    this.drawGroundTiles();                  // 老鹰炸没了,从战场上消失
+    this.drawGroundTiles();
     this.cameras.main.shake(350, 0.02);
     this.flash(ex, ey, 16);
     this.burst(ex, ey, 0xff8844, 16);
@@ -407,7 +445,6 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1000, () => this.gameOver(false));
   }
 
-  // M4:最高分持久化,返回是否刷新纪录
   private settleScore(): boolean {
     const prev = Number(localStorage.getItem('tankforge.best') ?? 0);
     const isRecord = this.score > prev;
@@ -504,18 +541,25 @@ export class GameScene extends Phaser.Scene {
       this.assessDirector();
     }
 
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.enemies.length < this.maxEnemies()) {
-      this.spawnTimer = 3 / this.director.difficulty;
-      this.spawnEnemy();
-    }
-
-    for (const e of this.enemies) {
-      const want = e.decide(dt, e.lastMoved);
-      const px = e.x, py = e.y;
-      e.drive(e.isShielded ? null : (want ?? e.currentDir), dt,
-        (nx, ny) => this.enemyCanPass(nx, ny));
-      e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
+    // M5:时间冻结——敌人停摆(不动/不开火/不生成),结束时恢复
+    if (this.freezeTimer > 0) {
+      this.freezeTimer -= dt;
+      if (this.freezeTimer <= 0) {
+        for (const e of this.enemies) e.setAlpha(1);
+      }
+    } else {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0 && this.enemies.length < this.maxEnemies()) {
+        this.spawnTimer = 3 / this.director.difficulty;
+        this.spawnEnemy();
+      }
+      for (const e of this.enemies) {
+        const want = e.decide(dt, e.lastMoved);
+        const px = e.x, py = e.y;
+        e.drive(e.isShielded ? null : (want ?? e.currentDir), dt,
+          (nx, ny) => this.enemyCanPass(nx, ny));
+        e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
+      }
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.fireKey)) this.fire();
@@ -538,10 +582,10 @@ export class GameScene extends Phaser.Scene {
         this.flash(front.x, front.y);
         pb.destroy(); this.playerBullet = null;
       } else if (hit.tile === TileType.EAGLE) {
-        this.eagleDestroyed();               // 自家炮弹同样能毁基地(原版铁律)
+        this.eagleDestroyed();
         pb.destroy(); this.playerBullet = null;
       } else if (hit.tile === TileType.WATER) {
-        // M4:子弹飞越水面(原版行为,显式穿透)
+        // 子弹飞越水面(显式穿透)
       } else {
         for (const e of [...this.enemies]) {
           if (!e.isShielded && this.hitTank(pb, e)) {
@@ -571,10 +615,10 @@ export class GameScene extends Phaser.Scene {
         this.flash(front.x, front.y);
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.EAGLE) {
-        this.eagleDestroyed();               // 基地亡 = 局终
+        this.eagleDestroyed();
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.WATER) {
-        // M4:子弹飞越水面(显式穿透)
+        // 子弹飞越水面(显式穿透)
       } else if (this.playerShield <= 0 && this.hitTank(b, this.player)) {
         this.hitPlayer();
         b.destroy(); this.enemyBullets.splice(i, 1);
@@ -591,6 +635,16 @@ export class GameScene extends Phaser.Scene {
           this.playerBullet.destroy(); this.playerBullet = null;
           break;
         }
+      }
+    }
+
+    // M5:道具拾取(碾过判定)
+    for (let i = this.powerUps.length - 1; i >= 0; i--) {
+      const p = this.powerUps[i];
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < 22) {
+        this.applyPower(p.kind);
+        p.destroy();
+        this.powerUps.splice(i, 1);
       }
     }
 
