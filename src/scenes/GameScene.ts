@@ -34,13 +34,16 @@ export class GameScene extends Phaser.Scene {
   private playerShield = 0;
   private ended = false;
   private hudText!: Phaser.GameObjects.Text;
+  private score = 0;
+  private combo = 0;
+  private lastKillAt = 0;
+  private freeze = 0;                    // hit stop 冻结剩余毫秒
 
   constructor() {
     super('Game');
   }
 
   create(): void {
-    // restart 不重跑构造函数,所有状态必须在此重置
     this.enemies = [];
     this.enemyBullets = [];
     this.playerBullet = null;
@@ -50,6 +53,10 @@ export class GameScene extends Phaser.Scene {
     this.spawnTimer = 1;
     this.spawnIndex = 0;
     this.ended = false;
+    this.score = 0;
+    this.combo = 0;
+    this.lastKillAt = 0;
+    this.freeze = 0;
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVEL01_GRID));
     this.offX = (this.scale.width - FIELD_SIZE) / 2;
@@ -85,9 +92,9 @@ export class GameScene extends Phaser.Scene {
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
     this.player = new Tank(this, this.offX + 144, this.offY + 400, 'tank');
-    this.playerShield = 2;             // 开局保护
+    this.playerShield = 2;
 
-    this.add.text(this.scale.width / 2, 14, 'M1-D · 消灭全部 8 台敌军', {
+    this.add.text(this.scale.width / 2, 14, 'M2-A · 打击感升级版', {
       fontSize: '18px', color: '#888888'
     }).setOrigin(0.5).setDepth(20);
     this.add.text(this.scale.width / 2, this.scale.height - 10, '金色块 = 老鹰基地 · 护住它', {
@@ -158,7 +165,6 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
-  // 敌人专用:地形 + 不与玩家重叠
   private enemyCanPass(nx: number, ny: number): boolean {
     if (!this.canPass(nx, ny)) return false;
     if (Math.hypot(nx - this.player.x, ny - this.player.y) < 30) return false;
@@ -179,21 +185,43 @@ export class GameScene extends Phaser.Scene {
 
   private burst(x: number, y: number, color: number, count = 6): void {
     for (let i = 0; i < count; i++) {
-      const p = this.add.rectangle(x, y, 4, 4, color).setDepth(8);
+      const p = this.add.rectangle(x, y, 4, 4, color).setDepth(8).setScale(1.3);
       this.tweens.add({
         targets: p,
-        x: x + Phaser.Math.Between(-14, 14),
-        y: y + Phaser.Math.Between(-14, 14),
+        x: x + Phaser.Math.Between(-16, 16),
+        y: y + Phaser.Math.Between(-16, 16),
+        scale: 0.4,
         alpha: 0,
-        duration: 260,
+        duration: Phaser.Math.Between(200, 320),
         onComplete: () => p.destroy()
       });
     }
   }
 
-  private flash(x: number, y: number): void {
-    const c = this.add.circle(x, y, 6, 0xffffff).setDepth(8);
+  private flash(x: number, y: number, radius = 6): void {
+    const c = this.add.circle(x, y, radius, 0xffffff).setDepth(8);
     this.tweens.add({ targets: c, scale: 2, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+  }
+
+  private trail(x: number, y: number, color: number): void {
+    const g = this.add.rectangle(x, y, 6, 4, color).setDepth(5).setAlpha(0.35);
+    this.tweens.add({ targets: g, alpha: 0, duration: 130, onComplete: () => g.destroy() });
+  }
+
+  private popText(x: number, y: number, msg: string, color: string): void {
+    const t = this.add.text(x, y, msg, {
+      fontSize: '18px', color, fontStyle: 'bold'
+    }).setOrigin(0.5).setDepth(25);
+    this.tweens.add({
+      targets: t, y: y - 26, alpha: 0, duration: 700, ease: 'Cubic.Out',
+      onComplete: () => t.destroy()
+    });
+  }
+
+  // 开炮后坐(挤压回弹)
+  private recoil(t: Tank): void {
+    t.setScale(1, 0.82);
+    this.time.delayedCall(90, () => t.setScale(1, 1));
   }
 
   private spawnEnemy(): void {
@@ -202,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnIndex++;
     const occupied = this.enemies.some(e => Math.hypot(e.x - pt.x, e.y - pt.y) < 40) ||
                      Math.hypot(this.player.x - pt.x, this.player.y - pt.y) < 40;
-    if (occupied) return;              // 出生点被占,下个周期再试
+    if (occupied) return;
     const e = new EnemyTank(this, pt.x, pt.y);
     e.onFireRequest = t => this.enemyFire(t);
     this.enemies.push(e);
@@ -212,11 +240,22 @@ export class GameScene extends Phaser.Scene {
   private enemyFire(t: EnemyTank): void {
     const m = t.muzzle();
     this.enemyBullets.push(new Bullet(this, m.x, m.y, t.currentDir, 'enemy'));
+    this.recoil(t);                        // 敌人开炮同样后坐
+    this.flash(m.x, m.y, 4);
   }
 
   private killEnemy(e: EnemyTank): void {
+    this.freeze = 90;                      // ① 顿帧:世界冻结90ms
+    this.cameras.main.shake(150, 0.008);   // ② 震屏
+    const now = this.time.now;
+    this.combo = now - this.lastKillAt < 2000 ? this.combo + 1 : 1;
+    this.lastKillAt = now;
+    const gained = 100 * this.combo;
+    this.score += gained;
+    this.popText(e.x, e.y - 18,
+      this.combo > 1 ? `+${gained}  COMBO ×${this.combo}` : `+${gained}`, '#7dffda');
     this.burst(e.x, e.y, 0xff8844, 12);
-    this.flash(e.x, e.y);
+    this.flash(e.x, e.y, 10);              // ③ 击杀白闪(大)
     e.destroy();
     this.enemies = this.enemies.filter(x => x !== e);
     if (this.enemies.length === 0 && this.enemiesToSpawn === 0) this.gameOver(true);
@@ -224,6 +263,10 @@ export class GameScene extends Phaser.Scene {
 
   private hitPlayer(): void {
     this.lives--;
+    this.cameras.main.shake(220, 0.012);
+    this.player.setTintFill(0xff4444);     // ④ 受击红闪
+    this.time.delayedCall(120, () => this.player.clearTint());
+    this.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
     this.burst(this.player.x, this.player.y, 0xff6644, 10);
     if (this.lives <= 0) {
       this.gameOver(false);
@@ -244,17 +287,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fire(): void {
-    if (this.playerBullet) return;     // FC 原版:单发限制
+    if (this.playerBullet) return;
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
+    this.recoil(this.player);              // 后坐
+    this.flash(m.x, m.y, 4);               // 炮口焰
   }
 
   update(_time: number, delta: number): void {
     if (this.ended) return;
+    if (this.freeze > 0) {                 // hit stop:游戏逻辑冻结,粒子/tween照飞
+      this.freeze -= delta;
+      return;
+    }
     const dt = delta / 1000;
     this.playerShield = Math.max(0, this.playerShield - dt);
 
-    // 1. 玩家驾驶
     const k = this.cursors;
     let dir: Dir | null = null;
     if (k.up.isDown || this.wasd['W'].isDown) dir = Dir.UP;
@@ -263,14 +311,22 @@ export class GameScene extends Phaser.Scene {
     else if (k.right.isDown || this.wasd['D'].isDown) dir = Dir.RIGHT;
     this.player.drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
 
-    // 2. 敌人生成(场上上限3,间隔3秒)
+    // 行驶扬尘(低概率控量)
+    if (dir !== null && Math.random() < 0.15) {
+      const dust = this.add.rectangle(
+        this.player.x + Phaser.Math.Between(-6, 6),
+        this.player.y + Phaser.Math.Between(-6, 6),
+        3, 3, 0x666655
+      ).setDepth(4).setAlpha(0.5);
+      this.tweens.add({ targets: dust, alpha: 0, duration: 300, onComplete: () => dust.destroy() });
+    }
+
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < 3) {
       this.spawnTimer = 3;
       this.spawnEnemy();
     }
 
-    // 3. 敌人 AI + 驾驶
     for (const e of this.enemies) {
       const want = e.decide(dt, e.lastMoved);
       const px = e.x, py = e.y;
@@ -279,13 +335,12 @@ export class GameScene extends Phaser.Scene {
       e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
     }
 
-    // 4. 开火
     if (Phaser.Input.Keyboard.JustDown(this.fireKey)) this.fire();
 
-    // 5. 玩家弹:地形/边界/敌人
     const pb = this.playerBullet;
     if (pb) {
       const front = pb.step(dt);
+      if (Math.random() < 0.35) this.trail(pb.x, pb.y, 0xe8e8e8);   // 拖尾
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
@@ -294,6 +349,7 @@ export class GameScene extends Phaser.Scene {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
         this.burst(front.x, front.y, 0xd86a3a);
+        this.cameras.main.shake(50, 0.002);  // 削砖微震
         pb.destroy(); this.playerBullet = null;
       } else if (hit.tile === TileType.STEEL || hit.tile === TileType.EAGLE) {
         this.flash(front.x, front.y);
@@ -309,10 +365,10 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 6. 敌弹:地形/边界/玩家(敌弹同样削砖)
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       const front = b.step(dt);
+      if (Math.random() < 0.35) this.trail(b.x, b.y, 0xd8b0a8);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.flash(front.x, front.y);
@@ -321,6 +377,7 @@ export class GameScene extends Phaser.Scene {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
         this.burst(front.x, front.y, 0xd86a3a);
+        this.cameras.main.shake(50, 0.002);
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.STEEL || hit.tile === TileType.EAGLE) {
         this.flash(front.x, front.y);
@@ -331,13 +388,12 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 7. 弹弹互删(原版经典)
     if (this.playerBullet) {
       for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
         const eb = this.enemyBullets[i];
         if (Math.abs(eb.x - this.playerBullet.x) < 10 &&
             Math.abs(eb.y - this.playerBullet.y) < 10) {
-          this.flash(eb.x, eb.y);
+          this.flash(eb.x, eb.y, 9);
           eb.destroy(); this.enemyBullets.splice(i, 1);
           this.playerBullet.destroy(); this.playerBullet = null;
           break;
@@ -345,8 +401,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 8. HUD
-    const remaining = this.enemies.length + this.enemiesToSpawn;
-    this.hudText.setText(`敌人 ${remaining} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`);
+    this.hudText.setText(
+      `分数 ${this.score} · 敌人 ${this.enemies.length + this.enemiesToSpawn} · 生命 ${'♥'.repeat(Math.max(0, this.lives))}`
+    );
   }
 }
