@@ -1,14 +1,18 @@
 ﻿import Phaser from 'phaser';
 import { Dir } from './Tank';
 
+export type BulletOwner = 'player' | 'enemy';
+
 export class Bullet extends Phaser.GameObjects.Rectangle {
   private readonly speed = 300;        // 像素/秒
   private readonly dir: Dir;
+  readonly owner: BulletOwner;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, dir: Dir) {
-    super(scene, x, y, 8, 6, 0xe8e8e8);   // 银白小弹体
+  constructor(scene: Phaser.Scene, x: number, y: number, dir: Dir, owner: BulletOwner) {
+    super(scene, x, y, 8, 6, owner === 'player' ? 0xe8e8e8 : 0xd8b0a8);
     scene.add.existing(this);
     this.dir = dir;
+    this.owner = owner;
     this.setDepth(6);
     this.setRotation(Phaser.Math.DegToRad(dir));
   }
