@@ -218,7 +218,7 @@ export class GameScene extends Phaser.Scene {
 
     // B5:移动端触控层(首次触屏才显示——鼠标玩家零感知)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.pointerType === 'touch' && !this.touchBuilt) this.buildTouchControls();
+      if (p.wasTouch && !this.touchBuilt) this.buildTouchControls();
     });
   }
 
