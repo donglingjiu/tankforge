@@ -478,6 +478,7 @@ export class GameScene extends Phaser.Scene {
     if (occupied) return;
     const kind = this.pickEnemyType();
     const e = new EnemyTank(this, pt.x, pt.y, kind);
+    e.setData('kind', kind);
     e.setScale(kind === 'sniper' ? 1.08 : kind === 'rusher' ? 0.86 : 1);
     e.onFireRequest = t => this.enemyFire(t);
     this.enemies.push(e);
@@ -747,7 +748,7 @@ export class GameScene extends Phaser.Scene {
         e.drive(e.isShielded ? null : (want ?? e.currentDir), dt,
           (nx, ny) => this.enemyCanPass(nx, ny));
         e.lastMoved = Math.abs(e.x - px) + Math.abs(e.y - py) > 0.1;
-        if (e.kind === 'rusher' && e.lastMoved && Math.random() < 0.35) {
+        if (e.getData('kind') === 'rusher' && e.lastMoved && Math.random() < 0.35) {
           this.trail(e.x, e.y, 0xff8a3c);
         }
       }
