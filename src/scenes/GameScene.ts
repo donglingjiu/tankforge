@@ -10,6 +10,7 @@ import { PowerUp, PowerKind } from '../entities/PowerUp';
 import { FxFactory } from '../fx/FxFactory';
 import { TouchControls } from '../ui/TouchControls';
 import { AudioManager } from '../audio/AudioManager';
+import { Haptics } from '../ui/Haptics';
 import { PauseScene } from './PauseScene';
 
 
@@ -82,6 +83,7 @@ export class GameScene extends Phaser.Scene {
     private touch = new TouchControls(this, () => this.requestPause());
     private fx = new FxFactory(this);
     private audio = new AudioManager(CONFIG.sfxVolume);
+    private haptics = new Haptics();
 
   constructor() {
     super('Game');
@@ -158,6 +160,9 @@ export class GameScene extends Phaser.Scene {
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.muteKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.M);
         this.input.keyboard!.on('keydown-ESC', () => this.requestPause());
+        const onVis = () => { if (document.hidden && !this.ended && this.scene.isActive('Game')) this.requestPause(); };
+        document.addEventListener('visibilitychange', onVis);
+        this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onVis));
 
     this.player = new Tank(
       this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank'
@@ -476,6 +481,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
     this.audio.play('playerDie');
+    this.haptics.fire(30);
     this.fx.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
     this.fx.burst(this.player.x, this.player.y, 0xff6644, 10);
     const vg = this.add.rectangle(
@@ -511,6 +517,7 @@ export class GameScene extends Phaser.Scene {
     this.fx.burst(ex, ey, 0xff8844, 16);
     this.fx.burst(ex, ey, PALETTE.neonCyan, 12);
     this.audio.play('baseDown');
+    this.haptics.fire([60, 40, 60]);
     this.fx.popText(ex, ey - 30, '基地被毁!', '#ff5555');
     this.tryEmote(EMOTE.eagleFall, '#ff9dc0');
     this.time.delayedCall(1000, () => this.gameOver(false));
@@ -573,6 +580,7 @@ export class GameScene extends Phaser.Scene {
 
   private fire(): void {
       this.audio.play('fire');
+      this.haptics.fire(10);
     if (this.playerBullet) return;
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
@@ -653,7 +661,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.fx.popText(this.player.x, this.player.y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
+    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.haptics.toggleMute(); this.fx.popText(this.player.x, this.player.y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
     if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring()) this.fire();
 
     const pb = this.playerBullet;

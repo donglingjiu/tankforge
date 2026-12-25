@@ -12,6 +12,7 @@ export const CONFIG = {
   bulletSpeed: 300,
 
   // 打击感
+  reducedMotion: false, // C1: 无障碍——true 时抑制镜头震动
   hitStopMs: 90,
   shakeKill:  { dur: 150, int: 0.008 },
   shakeHurt:  { dur: 220, int: 0.012 },
