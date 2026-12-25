@@ -440,7 +440,7 @@ export class GameScene extends Phaser.Scene {
 
   private killEnemy(e: EnemyTank): void {
     this.freeze = CONFIG.hitStopMs;
-    this.cameras.main.shake(CONFIG.shakeKill.dur, CONFIG.shakeKill.int);
+    if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeKill.dur, CONFIG.shakeKill.int);
     this.cameras.main.setZoom(1.035);
     this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 150, ease: 'Sine.easeOut' });
     this.director.hits++;
@@ -477,7 +477,7 @@ export class GameScene extends Phaser.Scene {
   private hitPlayer(): void {
     this.lives--;
     this.director.hitsTaken++;
-    this.cameras.main.shake(CONFIG.shakeHurt.dur, CONFIG.shakeHurt.int);
+    if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeHurt.dur, CONFIG.shakeHurt.int);
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
     this.audio.play('playerDie');
@@ -511,7 +511,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.drawGroundTiles();
-    this.cameras.main.shake(CONFIG.eagleShake.dur, CONFIG.eagleShake.int);
+    if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.eagleShake.dur, CONFIG.eagleShake.int);
     this.eagleImg?.setTintFill(0x2a2a2a);
     this.fx.flash(ex, ey, 16);
     this.fx.burst(ex, ey, 0xff8844, 16);
@@ -677,7 +677,7 @@ export class GameScene extends Phaser.Scene {
         this.drawGroundTiles();
         this.audio.play('hit');
         this.fx.burst(front.x, front.y, 0xff5a3c);
-        this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
+        if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         pb.destroy(); this.playerBullet = null;
       } else if (hit.tile === TileType.STEEL) {
         this.fx.flash(front.x, front.y);
@@ -711,7 +711,7 @@ export class GameScene extends Phaser.Scene {
         this.drawGroundTiles();
         this.audio.play('hit');
         this.fx.burst(front.x, front.y, 0xff5a3c);
-        this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
+        if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.STEEL) {
         this.fx.flash(front.x, front.y);
