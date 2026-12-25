@@ -57,3 +57,5 @@ export const CONFIG = {
   tauntChance: 0.5,
   cheerComboSteps: [3, 5]
 } as const;
+
+export const PALETTE = { outerSpace: 0x070710, battlefield: 0x0a0a14, neonCyan: 0x00f0ff, grid: 0x00f0ff } as const;
