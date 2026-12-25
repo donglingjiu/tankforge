@@ -7,6 +7,7 @@ export class BootScene extends Phaser.Scene {
     this.load.svg('tankEnemy', 'assets/enemy-patrol.svg', { width: 32, height: 32 });
     this.load.svg('tankRush', 'assets/enemy-rusher.svg', { width: 32, height: 32 });
     this.load.svg('tankSniper', 'assets/enemy-sniper.svg', { width: 32, height: 32 });
+    this.load.svg('eagle', 'assets/eagle.svg', { width: 32, height: 32 });
   }
 
   constructor() {
