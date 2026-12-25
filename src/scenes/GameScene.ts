@@ -153,12 +153,7 @@ export class GameScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-    if (!this.scene.manager.getScene('Pause')) this.scene.add('Pause', PauseScene, false);
-    this.input.keyboard!.on('keydown-ESC', () => {
-      if (this.ended) return;
-      this.scene.launch('Pause', { level: this.levelNo });
-      this.scene.pause();
-    });
+        this.input.keyboard!.on('keydown-ESC', () => this.requestPause());
 
     this.player = new Tank(
       this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank'
@@ -223,9 +218,11 @@ export class GameScene extends Phaser.Scene {
 
     private requestPause(): void {
         if (this.ended) return;
+        if (!this.scene.manager.getScene('Pause')) this.scene.add('Pause', PauseScene, false);
         this.scene.launch('Pause', { level: this.levelNo });
         this.scene.pause();
     }
+
   private eagleImg: Phaser.GameObjects.Image | null = null;
   private drawGroundTiles(): void {
     this.ground.clear();
@@ -742,6 +739,5 @@ export class GameScene extends Phaser.Scene {
     );
   }
 }
-
 
 
