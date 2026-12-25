@@ -84,6 +84,7 @@ export class GameScene extends Phaser.Scene {
     private fx = new FxFactory(this);
     private audio = new AudioManager(CONFIG.sfxVolume);
     private haptics = new Haptics();
+    private bannerText: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('Game');
@@ -303,9 +304,23 @@ export class GameScene extends Phaser.Scene {
   private tryEmote(pool: readonly string[], color: string): void {
     if (this.emoteCd > 0 || this.ended) return;
     this.emoteCd = CONFIG.emoteCooldownSec;
-    this.fx.emote(pool[Phaser.Math.Between(0, pool.length - 1)], color);
+    const line = pool[Phaser.Math.Between(0, pool.length - 1)];
+    this.fx.emote(line, color);
+    this.directorBanner(line, color);
   }
 
+  private directorBanner(line: string, color: string): void {
+    if (this.bannerText) { this.bannerText.destroy(); this.bannerText = null; }
+    const label = this.add.text(0, 0, `【导演】${line}`, {
+      fontSize: '18px', color: color, fontStyle: 'bold'
+    }).setOrigin(0.5);
+    const bg = this.add.rectangle(0, 0, label.width + 44, 30, 0x0a0a14, 0.82)
+      .setStrokeStyle(1, PALETTE.neonCyan, 0.5);
+    const c = this.add.container(this.scale.width / 2, 96, [bg, label]).setDepth(30).setAlpha(0);
+    this.bannerText = c;
+    this.tweens.add({ targets: c, alpha: 1, y: 90, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, alpha: 0, delay: 2200, duration: 380, onComplete: () => { if (this.bannerText === c) this.bannerText = null; c.destroy(); } });
+  }
   private threatColor(diff: number): number {
     const t = Phaser.Math.Clamp(
       (diff - CONFIG.difficultyMin) / (CONFIG.difficultyMax - CONFIG.difficultyMin), 0, 1
