@@ -1,4 +1,4 @@
-﻿export type SfxKind = 'fire' | 'hit' | 'enemyDie' | 'playerDie' | 'baseDown' | 'powerup';
+﻿export type SfxKind = 'fire' | 'hit' | 'enemyDie' | 'playerDie' | 'baseDown' | 'powerup' | 'stage';
 
 // B11: WebAudio 8-bit 合成音效装置 — 零素材依赖, 方波/噪声 + 指数包络
 export class AudioManager {
@@ -61,6 +61,7 @@ export class AudioManager {
             case 'playerDie': this.noise(0.45, 0.45); this.beep(150, 0.4, 0.22, 'sawtooth', -110); break;
             case 'baseDown':  this.noise(0.8, 0.5); this.beep(100, 0.75, 0.28, 'sawtooth', -60); break;
             case 'powerup':   this.beep(660, 0.09, 0.18); this.beep(990, 0.12, 0.18, 'square', 0, 0.09); break;
+            case 'stage': this.beep(440, 0.12, 0.15); this.beep(554, 0.12, 0.15, 'square', 0, 0.12); this.beep(659, 0.12, 0.15, 'square', 0, 0.24); this.beep(880, 0.2, 0.18, 'square', 0, 0.36); break;
         }
     }
 

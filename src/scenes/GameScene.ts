@@ -52,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { [key: string]: Phaser.Input.Keyboard.Key };
   private fireKey!: Phaser.Input.Keyboard.Key;
+  private muteKey!: Phaser.Input.Keyboard.Key;
   private enemies: EnemyTank[] = [];
   private enemyBullets: Bullet[] = [];
   private spawnPoints: { x: number; y: number }[] = [];
@@ -155,6 +156,7 @@ export class GameScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.muteKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.M);
         this.input.keyboard!.on('keydown-ESC', () => this.requestPause());
 
     this.player = new Tank(
@@ -650,6 +652,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.fx.popText(this.player.x, this.player.y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
     if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring()) this.fire();
 
     const pb = this.playerBullet;
