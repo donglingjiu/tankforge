@@ -21,8 +21,7 @@ const COLORS: Partial<Record<TileType, number>> = {
   [TileType.STEEL]: 0x9fd8ff,
   [TileType.WATER]: 0x1e90ff,
   [TileType.FOREST]: 0x39ff6e,
-  [TileType.ICE]: 0xcfeef5,
-  [TileType.EAGLE]: 0xffc832
+  [TileType.ICE]: 0xcfeef5
 };
 
 // B2:导演情绪文案池
@@ -155,7 +154,7 @@ export class GameScene extends Phaser.Scene {
     forest.setDepth(10);
     this.eagleImg = this.add.image(this.offX + CONFIG.eagleCenter.x + TILE_SIZE / 2, this.offY + CONFIG.eagleCenter.y + TILE_SIZE / 2, 'eagle').setDisplaySize(24, 24).setDepth(3);
 
-    this.makeTankTextures();
+    
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
@@ -305,35 +304,6 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
-  }
-
-  private makeTankTextures(): void {
-    const mk = (key: string, body: number, dark: number, core: number,
-                barrel: number, track: number, teeth: number): void => {
-      const g = this.add.graphics();
-      g.fillStyle(track, 1);
-      g.fillRect(4, 1, 6, 30);
-      g.fillRect(22, 1, 6, 30);
-      g.fillStyle(teeth, 1);
-      for (let yy = 2; yy < 30; yy += 5) {
-        g.fillRect(5, yy, 4, 1);
-        g.fillRect(23, yy, 4, 1);
-      }
-      g.fillStyle(dark, 1);
-      g.fillRect(9, 7, 14, 22);
-      g.fillStyle(body, 1);
-      g.fillRect(10, 8, 12, 20);
-      g.fillStyle(core, 1);
-      g.fillRect(12, 12, 8, 8);
-      g.fillStyle(barrel, 1);
-      g.fillRect(14, 0, 4, 14);
-      g.generateTexture(key, 32, 32);
-      g.destroy();
-    };
-    mk('tank',       0x2ee6a8, 0x157a54, 0x8affd0, 0xbffff0, 0x2a3340, 0x4a5a70);
-    mk('tankEnemy',  0xff4fa8, 0x8a1e56, 0xffb3dc, 0xffd6ec, 0x3a2438, 0x6a4a66);
-    mk('tankRush',   0xff8a3c, 0x8a4a1e, 0xffd0a8, 0xffe8d0, 0x3a2a24, 0x6a5a50);
-    mk('tankSniper', 0xa86bff, 0x4a2e8a, 0xd8bfff, 0xe8dcff, 0x2a2438, 0x5a4a66);
   }
 
   private canPass(nx: number, ny: number): boolean {
