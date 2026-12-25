@@ -153,6 +153,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     forest.setDepth(10);
+    this.eagleImg = this.add.image(this.offX + CONFIG.eagleCenter.x + TILE_SIZE / 2, this.offY + CONFIG.eagleCenter.y + TILE_SIZE / 2, 'eagle').setDisplaySize(24, 24).setDepth(3);
 
     this.makeTankTextures();
     this.cursors = this.input.keyboard!.createCursorKeys();
@@ -272,12 +273,14 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private eagleImg: Phaser.GameObjects.Image | null = null;
   private drawGroundTiles(): void {
     this.ground.clear();
     for (let r = 0; r < this.tiles.length; r++) {
       for (let c = 0; c < this.tiles[r].length; c++) {
         const t = this.tiles[r][c];
         if (t === TileType.FOREST) continue;
+        if (t === TileType.EAGLE) continue;
         const color = COLORS[t];
         if (color === undefined) continue;
         const x = this.offX + c * TILE_SIZE;
@@ -617,6 +620,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.drawGroundTiles();
     this.cameras.main.shake(CONFIG.eagleShake.dur, CONFIG.eagleShake.int);
+    this.eagleImg?.setTintFill(0x2a2a2a);
     this.flash(ex, ey, 16);
     this.burst(ex, ey, 0xff8844, 16);
     this.burst(ex, ey, PALETTE.neonCyan, 12);
