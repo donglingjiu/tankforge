@@ -47,6 +47,7 @@ export const CONFIG = {
   // 判定与概率
   dustChance: 0.15,
   trailChance: 0.35,
+  sfxVolume: 0.8,
   enemyNearRadius: 30,
   spawnBlockRadius: 40,
   hitRadius: 15,

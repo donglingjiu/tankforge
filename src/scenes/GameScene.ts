@@ -9,6 +9,7 @@ import { EnemyTank, EnemyType } from '../entities/EnemyTank';
 import { PowerUp, PowerKind } from '../entities/PowerUp';
 import { FxFactory } from '../fx/FxFactory';
 import { TouchControls } from '../ui/TouchControls';
+import { AudioManager } from '../audio/AudioManager';
 import { PauseScene } from './PauseScene';
 
 
@@ -79,6 +80,7 @@ export class GameScene extends Phaser.Scene {
   private freezeBar!: Phaser.GameObjects.Rectangle;
     private touch = new TouchControls(this, () => this.requestPause());
     private fx = new FxFactory(this);
+    private audio = new AudioManager(CONFIG.sfxVolume);
 
   constructor() {
     super('Game');
@@ -406,19 +408,23 @@ export class GameScene extends Phaser.Scene {
     switch (kind) {
       case 'shield':
         this.playerShield = CONFIG.shieldDuration;
+        this.audio.play('powerup');
         this.fx.popText(px, py, `钢盔护盾 ×${CONFIG.shieldDuration}s`, '#7dffda');
         break;
       case 'freeze':
         this.freezeTimer = CONFIG.freezeDuration;
         for (const e of this.enemies) e.setAlpha(0.35);
+        this.audio.play('powerup');
         this.fx.popText(px, py, `时间冻结 ×${CONFIG.freezeDuration}s`, '#4dc3ff');
         break;
       case 'bomb':
+        this.audio.play('powerup');
         this.fx.popText(px, py, '空袭清屏!', '#ff9dc0');
         for (const e of [...this.enemies]) this.killEnemy(e);
         break;
       case 'life':
         this.lives = Math.min(CONFIG.livesMax, this.lives + 1);
+        this.audio.play('powerup');
         this.fx.popText(px, py, '+1 ♥', '#ff8899');
         break;
     }
@@ -436,6 +442,7 @@ export class GameScene extends Phaser.Scene {
     const gained = 100 * this.combo;
     this.score += gained;
     if (this.combo > 1) {
+      this.audio.play('enemyDie');
       this.fx.popText(e.x, e.y - 18, `+${gained}`, '#7dffda');
       const cb = this.add.text(e.x, e.y - 34, `COMBO ×${this.combo}`, {
         fontSize: `${16 + Math.min(this.combo, 6) * 4}px`, color: '#7dffda', fontStyle: 'bold'
@@ -443,6 +450,7 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: cb, scale: { from: 1.8, to: 1 }, duration: 200, ease: 'Back.easeOut' });
       this.tweens.add({ targets: cb, y: e.y - 60, alpha: 0, delay: 380, duration: 320, onComplete: () => cb.destroy() });
     } else {
+      this.audio.play('enemyDie');
       this.fx.popText(e.x, e.y - 18, `+${gained}`, '#7dffda');
     }
     if ((CONFIG.cheerComboSteps as readonly number[]).includes(this.combo)) {
@@ -464,6 +472,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(CONFIG.shakeHurt.dur, CONFIG.shakeHurt.int);
     this.player.setTintFill(0xff4444);
     this.time.delayedCall(120, () => this.player.clearTint());
+    this.audio.play('playerDie');
     this.fx.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
     this.fx.burst(this.player.x, this.player.y, 0xff6644, 10);
     const vg = this.add.rectangle(
@@ -498,6 +507,7 @@ export class GameScene extends Phaser.Scene {
     this.fx.flash(ex, ey, 16);
     this.fx.burst(ex, ey, 0xff8844, 16);
     this.fx.burst(ex, ey, PALETTE.neonCyan, 12);
+    this.audio.play('baseDown');
     this.fx.popText(ex, ey - 30, '基地被毁!', '#ff5555');
     this.tryEmote(EMOTE.eagleFall, '#ff9dc0');
     this.time.delayedCall(1000, () => this.gameOver(false));
@@ -559,6 +569,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fire(): void {
+      this.audio.play('fire');
     if (this.playerBullet) return;
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
@@ -652,6 +663,7 @@ export class GameScene extends Phaser.Scene {
       } else if (hit.tile === TileType.BRICK) {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
+        this.audio.play('hit');
         this.fx.burst(front.x, front.y, 0xff5a3c);
         this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         pb.destroy(); this.playerBullet = null;
@@ -685,6 +697,7 @@ export class GameScene extends Phaser.Scene {
       } else if (hit.tile === TileType.BRICK) {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
+        this.audio.play('hit');
         this.fx.burst(front.x, front.y, 0xff5a3c);
         this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
         b.destroy(); this.enemyBullets.splice(i, 1);
