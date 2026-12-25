@@ -212,6 +212,7 @@ export class GameScene extends Phaser.Scene {
       `STAGE ${this.levelNo + 1}`, {
       fontSize: '46px', color: '#e8e8e8', fontStyle: 'bold'
     }).setOrigin(0.5).setDepth(41);
+    this.audio.play('stage');
     this.tweens.add({
       targets: [veil, st], alpha: 0, delay: 1200, duration: 500,
       onComplete: () => { veil.destroy(); st.destroy(); }
