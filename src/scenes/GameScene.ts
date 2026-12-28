@@ -77,6 +77,9 @@ export class GameScene extends Phaser.Scene {
   private powerUps: PowerUp[] = [];
   private freezeTimer = 0;
   private emoteCd = 0;
+  private totalShots = 0;
+  private totalHits = 0;
+  private diffHistory: number[] = [];
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
   private reserveIcons: Phaser.GameObjects.Rectangle[] = [];
   private shieldBar!: Phaser.GameObjects.Rectangle;
@@ -112,6 +115,10 @@ export class GameScene extends Phaser.Scene {
     this.powerUps = [];
     this.freezeTimer = 0;
     this.emoteCd = 0;
+    this.totalShots = 0;
+    this.totalHits = 0;
+    this.diffHistory = [];
+    this.diffHistory.push(this.director.difficulty);
     this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
     this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
@@ -355,6 +362,7 @@ export class GameScene extends Phaser.Scene {
       this.tryEmote(EMOTE.comfort, '#9fe8ff');
     }
     d.difficulty = Phaser.Math.Clamp(d.difficulty + delta, CONFIG.difficultyMin, CONFIG.difficultyMax);
+    this.diffHistory.push(d.difficulty);
     d.shots = 0;
     d.hits = 0;
     d.hitsTaken = 0;
@@ -461,6 +469,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setZoom(1.035);
     this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 150, ease: 'Sine.easeOut' });
     this.director.hits++;
+    this.totalHits++;
     const now = this.time.now;
     this.combo = now - this.lastKillAt < CONFIG.comboWindowMs ? this.combo + 1 : 1;
     this.lastKillAt = now;
@@ -551,6 +560,29 @@ export class GameScene extends Phaser.Scene {
   private gameOver(win: boolean): void {
     this.ended = true;
     const isLast = this.levelNo >= LEVELS.length - 1;
+    // C2.3: 导演报告面板——难度曲线+命中率(DDA 可视化,左上侧位避开结算 UI)
+    const acc = this.totalShots > 0 ? Math.round((this.totalHits / this.totalShots) * 100) : -1;
+    const accText = acc >= 0 ? `命中率 ${acc}%` : '命中率 --';
+    this.add.text(14, 40, `导演报告 · ${accText}`, {
+      fontSize: '15px', color: '#7dffda'
+    }).setOrigin(0, 0.5).setDepth(31);
+    const gg = this.add.graphics().setDepth(31);
+    const gx = 14, gy = 52, gw = 196, gh = 44;
+    gg.lineStyle(1, 0x00f0ff, 0.25);
+    gg.strokeRect(gx, gy, gw, gh);
+    gg.lineStyle(1, 0x00f0ff, 0.12);
+    gg.lineBetween(gx, gy + gh / 2, gx + gw, gy + gh / 2);
+    if (this.diffHistory.length >= 2) {
+      const n = this.diffHistory.length - 1;
+      gg.lineStyle(2, 0xffc832, 0.9);
+      gg.beginPath();
+      for (let i = 0; i < this.diffHistory.length; i++) {
+        const px = gx + (gw * i) / n;
+        const py = gy + gh - ((this.diffHistory[i] - CONFIG.difficultyMin) / (CONFIG.difficultyMax - CONFIG.difficultyMin)) * gh;
+        if (i === 0) gg.moveTo(px, py); else gg.lineTo(px, py);
+      }
+      gg.strokePath();
+    }
 
     if (win && isLast) {
       const isRecord = this.settleScore();
@@ -602,6 +634,7 @@ export class GameScene extends Phaser.Scene {
     const m = this.player.muzzle();
     this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
     this.director.shots++;
+    this.totalShots++;
     this.recoil(this.player);
     this.fx.flash(m.x, m.y, 4);
   }
