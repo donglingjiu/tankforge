@@ -1,0 +1,11 @@
+﻿{
+  "name": "TankForge 坦克工坊",
+  "short_name": "TankForge",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070710",
+  "theme_color": "#070710",
+  "orientation": "landscape",
+  "description": "霓虹坦克 · 基地保卫战",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
