@@ -35,6 +35,7 @@ interface SceneInit {
   level: number;
   score: number;
   lives: number;
+  twoPlayers?: boolean;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -49,8 +50,8 @@ export class GameScene extends Phaser.Scene {
   private offX = 0;
   private offY = 0;
   private ground!: Phaser.GameObjects.Graphics;
-  private player!: Tank;
-  private playerBullet: Bullet | null = null;
+  private players: Tank[] = [];
+  private playerBullets: Bullet[] = [];
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { [key: string]: Phaser.Input.Keyboard.Key };
   private fireKey!: Phaser.Input.Keyboard.Key;
@@ -62,7 +63,7 @@ export class GameScene extends Phaser.Scene {
   private spawnIndex = 0;
   private enemiesToSpawn = 8;
   private lives = 3;
-  private playerShield = 0;
+  private playerShields: number[] = [];
   private ended = false;
   private hudText!: Phaser.GameObjects.Text;
   private threatText!: Phaser.GameObjects.Text;
@@ -82,8 +83,10 @@ export class GameScene extends Phaser.Scene {
   private diffHistory: number[] = [];
   private director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
   private reserveIcons: Phaser.GameObjects.Rectangle[] = [];
-  private shieldBar!: Phaser.GameObjects.Rectangle;
   private freezeBar!: Phaser.GameObjects.Rectangle;
+  private twoPlayers = false;
+  private enterKey!: Phaser.Input.Keyboard.Key;
+  private shieldBars: Phaser.GameObjects.Rectangle[] = [];
     private touch = new TouchControls(this, () => this.requestPause());
     private fx = new FxFactory(this);
     private audio = new AudioManager(CONFIG.sfxVolume);
@@ -99,13 +102,14 @@ export class GameScene extends Phaser.Scene {
     this.levelNo = data?.level ?? 0;
     this.score = data?.score ?? 0;
     this.lives = data?.lives ?? 3;
+    this.twoPlayers = data?.twoPlayers ?? false;
     this.bestScore = loadBest();
 
     this.enemies = [];
     this.enemyBullets = [];
-    this.playerBullet = null;
+    this.playerBullets = [];
     this.enemiesToSpawn = LEVELS[this.levelNo].enemyCount;
-    this.playerShield = 0;
+    this.playerShields = [];
     this.spawnTimer = 2.5;
     this.spawnIndex = 0;
     this.ended = false;
@@ -168,6 +172,7 @@ export class GameScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as { [key: string]: Phaser.Input.Keyboard.Key };
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.enterKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     this.muteKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.M);
         this.input.keyboard!.on('keydown-ESC', () => this.requestPause());
         this.input.gamepad?.on('down', (_pad: unknown, b: { index: number }) => { if (b.index === 9) this.requestPause(); });
@@ -175,10 +180,13 @@ export class GameScene extends Phaser.Scene {
         document.addEventListener('visibilitychange', onVis);
         this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onVis));
 
-    this.player = new Tank(
-      this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank'
-    );
-    this.playerShield = CONFIG.playerShieldAtBirth;
+    this.players = [new Tank(this, this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y, 'tank')];
+    if (this.twoPlayers) {
+      const p2 = new Tank(this, this.offX + CONFIG.playerSpawn.x + 32, this.offY + CONFIG.playerSpawn.y, 'tank');
+      p2.setTint(0x66ffcc);
+      this.players.push(p2);
+    }
+    this.playerShields = this.players.map(() => CONFIG.playerShieldAtBirth);
 
     this.add.text(this.scale.width / 2, 14, `STAGE ${this.levelNo + 1} / ${LEVELS.length}`, {
       fontSize: '18px', color: '#5a8a9a'
@@ -209,9 +217,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     // B4:玩家头顶双状态条(护盾青/冻结蓝,宽度按剩余时间)
-    this.shieldBar = this.add.rectangle(this.player.x, this.player.y - 22, 28, 3, 0x39ff6e, 0.9)
-      .setDepth(11).setVisible(false);
-    this.freezeBar = this.add.rectangle(this.player.x, this.player.y - 18, 28, 3, 0x4dc3ff, 0.9)
+    this.shieldBars = this.players.map((p) => this.add.rectangle(
+      p.x, p.y - 22, 28, 3, 0x39ff6e, 0.9
+    ).setDepth(11).setVisible(false));
+    this.freezeBar = this.add.rectangle(this.players[0].x, this.players[0].y - 18, 28, 3, 0x4dc3ff, 0.9)
       .setDepth(11).setVisible(false);
 
     this.add.rectangle(this.scale.width - 165, 36, 320, 44, PALETTE.battlefield, 0.55)
@@ -295,7 +304,7 @@ export class GameScene extends Phaser.Scene {
 
   private enemyCanPass(nx: number, ny: number): boolean {
     if (!this.canPass(nx, ny)) return false;
-    if (Math.hypot(nx - this.player.x, ny - this.player.y) < CONFIG.enemyNearRadius) return false;
+    if (this.players.some(p => Math.hypot(nx - p.x, ny - p.y) < CONFIG.enemyNearRadius)) return false;
     return true;
   }
 
@@ -311,6 +320,9 @@ export class GameScene extends Phaser.Scene {
     return Math.abs(b.x - t.x) < CONFIG.hitRadius && Math.abs(b.y - t.y) < CONFIG.hitRadius;
   }
 
+  private nearest(x: number, y: number): Tank {
+    return this.players.reduce((a, b) => Math.hypot(x - a.x, y - a.y) <= Math.hypot(x - b.x, y - b.y) ? a : b);
+  }
   private tryEmote(pool: readonly string[], color: string, force = false): void {
     if (!force && (this.emoteCd > 0 || this.ended)) return;
     this.emoteCd = CONFIG.emoteCooldownSec;
@@ -394,7 +406,7 @@ export class GameScene extends Phaser.Scene {
     const pt = this.spawnPoints[this.spawnIndex % 3];
     this.spawnIndex++;
     const occupied = this.enemies.some(e => Math.hypot(e.x - pt.x, e.y - pt.y) < CONFIG.spawnBlockRadius) ||
-                     Math.hypot(this.player.x - pt.x, this.player.y - pt.y) < CONFIG.spawnBlockRadius;
+                     this.players.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < CONFIG.spawnBlockRadius);
     if (occupied) return;
     const kind = this.pickEnemyType();
     const e = new EnemyTank(this, pt.x, pt.y, kind);
@@ -414,7 +426,8 @@ export class GameScene extends Phaser.Scene {
       this.time.delayedCall(300, () => e.clearTint());
     } else if (kind === 'sniper') {
       this.fx.popText(pt.x, pt.y - 24, '狙!', '#d8bfff');
-      const line = this.add.line(0, 0, pt.x, pt.y, this.player.x, this.player.y, 0xa86bff, 0.5)
+      const tgt = this.nearest(pt.x, pt.y);
+      const line = this.add.line(0, 0, pt.x, pt.y, tgt.x, tgt.y, 0xa86bff, 0.5)
         .setDepth(6);
       this.tweens.add({
         targets: line, alpha: 0, delay: 400, duration: 800, onComplete: () => line.destroy()
@@ -437,11 +450,11 @@ export class GameScene extends Phaser.Scene {
     this.powerUps.push(new PowerUp(this, px, py, kind));
   }
 
-  private applyPower(kind: PowerKind): void {
-    const px = this.player.x, py = this.player.y - 24;
+  private applyPower(kind: PowerKind, who: Tank): void {
+    const px = who.x, py = who.y - 24;
     switch (kind) {
       case 'shield':
-        this.playerShield = CONFIG.shieldDuration;
+        this.playerShields[this.players.indexOf(who)] = CONFIG.shieldDuration;
         this.audio.play('powerup');
         this.fx.popText(px, py, `钢盔护盾 ×${CONFIG.shieldDuration}s`, '#7dffda');
         break;
@@ -501,16 +514,16 @@ export class GameScene extends Phaser.Scene {
     if (this.enemies.length === 0 && this.enemiesToSpawn === 0) this.gameOver(true);
   }
 
-  private hitPlayer(): void {
+  private hitPlayer(who: Tank): void {
     this.lives--;
     this.director.hitsTaken++;
     if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeHurt.dur, CONFIG.shakeHurt.int);
-    this.player.setTintFill(0xff4444);
-    this.time.delayedCall(120, () => this.player.clearTint());
+    who.setTintFill(0xff4444);
+    this.time.delayedCall(120, () => who.clearTint());
     this.audio.play('playerDie');
     this.haptics.fire(30);
-    this.fx.popText(this.player.x, this.player.y - 20, '-1 ♥', '#ff8899');
-    this.fx.burst(this.player.x, this.player.y, 0xff6644, 10);
+    this.fx.popText(who.x, who.y - 20, '-1 ♥', '#ff8899');
+    this.fx.burst(who.x, who.y, 0xff6644, 10);
     const vg = this.add.rectangle(
       this.scale.width / 2, this.scale.height / 2,
       this.scale.width, this.scale.height, 0xff3344, 0
@@ -519,8 +532,8 @@ export class GameScene extends Phaser.Scene {
     if (this.lives <= 0) {
       this.gameOver(false);
     } else {
-      this.player.setPosition(this.offX + CONFIG.playerSpawn.x, this.offY + CONFIG.playerSpawn.y);
-      this.playerShield = CONFIG.playerShieldAtBirth;
+      who.setPosition(this.offX + CONFIG.playerSpawn.x + (this.players.indexOf(who) === 1 ? 32 : 0), this.offY + CONFIG.playerSpawn.y);
+      this.playerShields[this.players.indexOf(who)] = CONFIG.playerShieldAtBirth;
       if (Math.random() < CONFIG.tauntChance) {
         this.tryEmote(EMOTE.taunt, '#ff8899');
       }
@@ -660,15 +673,17 @@ export class GameScene extends Phaser.Scene {
     if (gp.buttons[13]?.pressed) return Dir.DOWN;
     return null;
   }
-  private fire(): void {
-      this.audio.play('fire');
-      this.haptics.fire(10);
-    if (this.playerBullet) return;
-    const m = this.player.muzzle();
-    this.playerBullet = new Bullet(this, m.x, m.y, this.player.currentDir, 'player');
+  private fire(who: Tank): void {
+    this.audio.play('fire');
+    this.haptics.fire(10);
+    if (this.playerBullets.some(b => b.getData('who') === who)) return;
+    const m = who.muzzle();
+    const b = new Bullet(this, m.x, m.y, who.currentDir, 'player');
+    b.setData('who', who);
+    this.playerBullets.push(b);
     this.director.shots++;
     this.totalShots++;
-    this.recoil(this.player);
+    this.recoil(who);
     this.fx.flash(m.x, m.y, 4);
   }
 
@@ -679,38 +694,56 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const dt = delta / 1000;
-    this.playerShield = Math.max(0, this.playerShield - dt);
+    this.playerShields = this.playerShields.map(s => Math.max(0, s - dt));
     this.emoteCd = Math.max(0, this.emoteCd - dt);
 
     // B4:头顶状态条(护盾青/冻结蓝,宽度=剩余比例)
-    if (this.playerShield > 0) {
-      this.shieldBar.setVisible(true)
-        .setPosition(this.player.x, this.player.y - 22)
-        .setScale(this.playerShield / CONFIG.shieldDuration, 1);
-    } else {
-      this.shieldBar.setVisible(false);
-    }
+    this.players.forEach((p, i) => {
+      const sh = this.playerShields[i];
+      if (sh > 0) {
+        this.shieldBars[i].setVisible(true)
+          .setPosition(p.x, p.y - 22)
+          .setScale(sh / CONFIG.shieldDuration, 1);
+      } else {
+        this.shieldBars[i].setVisible(false);
+      }
+    });
     if (this.freezeTimer > 0) {
       this.freezeBar.setVisible(true)
-        .setPosition(this.player.x, this.player.y - 18)
+        .setPosition(this.players[0].x, this.players[0].y - 18)
         .setScale(this.freezeTimer / CONFIG.freezeDuration, 1);
     } else {
       this.freezeBar.setVisible(false);
     }
 
     const k = this.cursors;
-    const padDir = this.padDir();
-    let dir: Dir | null = null;
-    if (k.up.isDown || this.wasd['W'].isDown || this.touch.isDown('U') || padDir === Dir.UP) dir = Dir.UP;
-    else if (k.down.isDown || this.wasd['S'].isDown || this.touch.isDown('D') || padDir === Dir.DOWN) dir = Dir.DOWN;
-    else if (k.left.isDown || this.wasd['A'].isDown || this.touch.isDown('L') || padDir === Dir.LEFT) dir = Dir.LEFT;
-    else if (k.right.isDown || this.wasd['D'].isDown || this.touch.isDown('R') || padDir === Dir.RIGHT) dir = Dir.RIGHT;
-    this.player.drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
+    if (this.twoPlayers) {
+      let d1: Dir | null = null;
+      if (this.wasd['W'].isDown) d1 = Dir.UP;
+      else if (this.wasd['S'].isDown) d1 = Dir.DOWN;
+      else if (this.wasd['A'].isDown) d1 = Dir.LEFT;
+      else if (this.wasd['D'].isDown) d1 = Dir.RIGHT;
+      this.players[0].drive(d1, dt, (nx, ny) => this.canPass(nx, ny));
+      let d2: Dir | null = null;
+      if (k.up.isDown) d2 = Dir.UP;
+      else if (k.down.isDown) d2 = Dir.DOWN;
+      else if (k.left.isDown) d2 = Dir.LEFT;
+      else if (k.right.isDown) d2 = Dir.RIGHT;
+      this.players[1].drive(d2, dt, (nx, ny) => this.canPass(nx, ny));
+    } else {
+      const padDir = this.padDir();
+      let dir: Dir | null = null;
+      if (k.up.isDown || this.wasd['W'].isDown || this.touch.isDown('U') || padDir === Dir.UP) dir = Dir.UP;
+      else if (k.down.isDown || this.wasd['S'].isDown || this.touch.isDown('D') || padDir === Dir.DOWN) dir = Dir.DOWN;
+      else if (k.left.isDown || this.wasd['A'].isDown || this.touch.isDown('L') || padDir === Dir.LEFT) dir = Dir.LEFT;
+      else if (k.right.isDown || this.wasd['D'].isDown || this.touch.isDown('R') || padDir === Dir.RIGHT) dir = Dir.RIGHT;
+      this.players[0].drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
+    }
 
-    if (dir !== null && Math.random() < CONFIG.dustChance) {
+    if (Math.random() < CONFIG.dustChance) {
       const dust = this.add.rectangle(
-        this.player.x + Phaser.Math.Between(-6, 6),
-        this.player.y + Phaser.Math.Between(-6, 6),
+        this.players[0].x + Phaser.Math.Between(-6, 6),
+        this.players[0].y + Phaser.Math.Between(-6, 6),
         3, 3, 0x3a5a55
       ).setDepth(4).setAlpha(0.5);
       this.tweens.add({ targets: dust, alpha: 0, duration: 300, onComplete: () => dust.destroy() });
@@ -745,37 +778,42 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.haptics.toggleMute(); this.fx.popText(this.player.x, this.player.y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
-    if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring() || this.input.gamepad?.getPad(0)?.buttons[0]?.pressed === true) this.fire();
+    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.haptics.toggleMute(); this.fx.popText(this.players[0].x, this.players[0].y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
+    if (this.twoPlayers) {
+      if (Phaser.Input.Keyboard.JustDown(this.fireKey)) this.fire(this.players[0]);
+      if (Phaser.Input.Keyboard.JustDown(this.enterKey)) this.fire(this.players[1]);
+    } else {
+      if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring() || this.input.gamepad?.getPad(0)?.buttons[0]?.pressed === true) this.fire(this.players[0]);
+    }
 
-    const pb = this.playerBullet;
-    if (pb) {
+    for (let i = this.playerBullets.length - 1; i >= 0; i--) {
+      const pb = this.playerBullets[i];
       const front = pb.step(dt);
       if (Math.random() < CONFIG.trailChance) this.fx.trail(pb.x, pb.y, PALETTE.neonCyan);
       const hit = this.probeTile(front.x, front.y);
       if (hit.out) {
         this.fx.flash(front.x, front.y);
-        pb.destroy(); this.playerBullet = null;
+        pb.destroy(); this.playerBullets.splice(i, 1);
       } else if (hit.tile === TileType.BRICK) {
         this.tiles[hit.r][hit.c] = TileType.EMPTY;
         this.drawGroundTiles();
         this.audio.play('hit');
         this.fx.burst(front.x, front.y, 0xff5a3c);
-        if (!CONFIG.reducedMotion) this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
-        pb.destroy(); this.playerBullet = null;
+        this.cameras.main.shake(CONFIG.shakeBrick.dur, CONFIG.shakeBrick.int);
+        pb.destroy(); this.playerBullets.splice(i, 1);
       } else if (hit.tile === TileType.STEEL) {
         this.fx.flash(front.x, front.y);
-        pb.destroy(); this.playerBullet = null;
+        pb.destroy(); this.playerBullets.splice(i, 1);
       } else if (hit.tile === TileType.EAGLE) {
         this.eagleDestroyed();
-        pb.destroy(); this.playerBullet = null;
+        pb.destroy(); this.playerBullets.splice(i, 1);
       } else if (hit.tile === TileType.WATER) {
         // 子弹飞越水面(显式穿透)
       } else {
         for (const e of [...this.enemies]) {
           if (!e.isShielded && this.hitTank(pb, e)) {
             this.killEnemy(e);
-            pb.destroy(); this.playerBullet = null;
+            pb.destroy(); this.playerBullets.splice(i, 1);
             break;
           }
         }
@@ -805,20 +843,26 @@ export class GameScene extends Phaser.Scene {
         b.destroy(); this.enemyBullets.splice(i, 1);
       } else if (hit.tile === TileType.WATER) {
         // 子弹飞越水面(显式穿透)
-      } else if (this.playerShield <= 0 && this.hitTank(b, this.player)) {
-        this.hitPlayer();
-        b.destroy(); this.enemyBullets.splice(i, 1);
+      } else {
+        for (const p of this.players) {
+          if (this.playerShields[this.players.indexOf(p)] <= 0 && this.hitTank(b, p)) {
+            this.hitPlayer(p);
+            b.destroy(); this.enemyBullets.splice(i, 1);
+            break;
+          }
+        }
       }
     }
 
-    if (this.playerBullet) {
-      for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
-        const eb = this.enemyBullets[i];
-        if (Math.abs(eb.x - this.playerBullet.x) < CONFIG.interceptRadius &&
-            Math.abs(eb.y - this.playerBullet.y) < CONFIG.interceptRadius) {
+    for (let i = this.playerBullets.length - 1; i >= 0; i--) {
+      const pb = this.playerBullets[i];
+      for (let j = this.enemyBullets.length - 1; j >= 0; j--) {
+        const eb = this.enemyBullets[j];
+        if (Math.abs(eb.x - pb.x) < CONFIG.interceptRadius &&
+            Math.abs(eb.y - pb.y) < CONFIG.interceptRadius) {
           this.fx.flash(eb.x, eb.y, 9);
-          eb.destroy(); this.enemyBullets.splice(i, 1);
-          this.playerBullet.destroy(); this.playerBullet = null;
+          eb.destroy(); this.enemyBullets.splice(j, 1);
+          pb.destroy(); this.playerBullets.splice(i, 1);
           break;
         }
       }
@@ -826,10 +870,11 @@ export class GameScene extends Phaser.Scene {
 
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       const p = this.powerUps[i];
-      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < CONFIG.pickupRadius) {
-        this.applyPower(p.kind);
+      const who = this.players.find(pl => Math.hypot(p.x - pl.x, p.y - pl.y) < CONFIG.pickupRadius);
+      if (who) {
+        this.applyPower(p.kind, who);
         this.tweens.add({
-          targets: p, x: this.player.x, y: this.player.y, scale: 0.25, alpha: 0,
+          targets: p, x: who.x, y: who.y, scale: 0.25, alpha: 0,
           duration: 180, onComplete: () => p.destroy()
         });
         this.powerUps.splice(i, 1);
