@@ -170,6 +170,7 @@ export class GameScene extends Phaser.Scene {
     this.fireKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.muteKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.M);
         this.input.keyboard!.on('keydown-ESC', () => this.requestPause());
+        this.input.gamepad?.on('down', (_pad: unknown, b: { index: number }) => { if (b.index === 9) this.requestPause(); });
         const onVis = () => { if (document.hidden && !this.ended && this.scene.isActive('Game')) this.requestPause(); };
         document.addEventListener('visibilitychange', onVis);
         this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onVis));
@@ -627,6 +628,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  // C4.2: 手柄方向映射——左摇杆(轴0/1,阈值0.5)+十字键(标准mapping 12/13/14/15)
+  private padDir(): Dir | null {
+    const gp = this.input.gamepad?.getPad(0);
+    if (!gp) return null;
+    const ax = gp.axes[0]?.getValue() ?? 0;
+    const ay = gp.axes[1]?.getValue() ?? 0;
+    if (ay < -0.5) return Dir.UP;
+    if (ay > 0.5) return Dir.DOWN;
+    if (ax < -0.5) return Dir.LEFT;
+    if (ax > 0.5) return Dir.RIGHT;
+    if (gp.buttons[14]?.pressed) return Dir.LEFT;
+    if (gp.buttons[15]?.pressed) return Dir.RIGHT;
+    if (gp.buttons[12]?.pressed) return Dir.UP;
+    if (gp.buttons[13]?.pressed) return Dir.DOWN;
+    return null;
+  }
   private fire(): void {
       this.audio.play('fire');
       this.haptics.fire(10);
@@ -666,11 +683,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     const k = this.cursors;
+    const padDir = this.padDir();
     let dir: Dir | null = null;
-    if (k.up.isDown || this.wasd['W'].isDown || this.touch.isDown('U')) dir = Dir.UP;
-    else if (k.down.isDown || this.wasd['S'].isDown || this.touch.isDown('D')) dir = Dir.DOWN;
-    else if (k.left.isDown || this.wasd['A'].isDown || this.touch.isDown('L')) dir = Dir.LEFT;
-    else if (k.right.isDown || this.wasd['D'].isDown || this.touch.isDown('R')) dir = Dir.RIGHT;
+    if (k.up.isDown || this.wasd['W'].isDown || this.touch.isDown('U') || padDir === Dir.UP) dir = Dir.UP;
+    else if (k.down.isDown || this.wasd['S'].isDown || this.touch.isDown('D') || padDir === Dir.DOWN) dir = Dir.DOWN;
+    else if (k.left.isDown || this.wasd['A'].isDown || this.touch.isDown('L') || padDir === Dir.LEFT) dir = Dir.LEFT;
+    else if (k.right.isDown || this.wasd['D'].isDown || this.touch.isDown('R') || padDir === Dir.RIGHT) dir = Dir.RIGHT;
     this.player.drive(dir, dt, (nx, ny) => this.canPass(nx, ny));
 
     if (dir !== null && Math.random() < CONFIG.dustChance) {
@@ -712,7 +730,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.haptics.toggleMute(); this.fx.popText(this.player.x, this.player.y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
-    if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring()) this.fire();
+    if (Phaser.Input.Keyboard.JustDown(this.fireKey) || this.touch.isFiring() || this.input.gamepad?.getPad(0)?.buttons[0]?.pressed === true) this.fire();
 
     const pb = this.playerBullet;
     if (pb) {

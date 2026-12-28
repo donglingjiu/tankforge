@@ -15,6 +15,7 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   render: { pixelArt: true, roundPixels: true },
   backgroundColor: '#1a1a2e',
+  input: { gamepad: true },
   scene: [BootScene, TitleScene, GameScene, PauseScene]
 };
 
