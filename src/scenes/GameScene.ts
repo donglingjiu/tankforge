@@ -550,6 +550,18 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1000, () => this.gameOver(false));
   }
 
+    // D2: 本地排行榜——localStorage top10,返回本局名次(0=未上榜)
+    private pushBoard(): number {
+      let board: { s: number; t: number }[] = [];
+      try { board = JSON.parse(localStorage.getItem('tankforge.board') || '[]'); } catch { board = []; }
+      const entry = { s: this.score, t: Date.now() };
+      board.push(entry);
+      board.sort((a, b) => b.s - a.s || b.t - a.t);
+      const rank = board.indexOf(entry) + 1;
+      board = board.slice(0, 10);
+      try { localStorage.setItem('tankforge.board', JSON.stringify(board)); } catch { }
+      return rank <= 10 ? rank : 0;
+    }
   private settleScore(): boolean {
     const prev = loadBest();
     const isRecord = this.score > prev;
@@ -587,6 +599,7 @@ export class GameScene extends Phaser.Scene {
 
     if (win && isLast) {
       const isRecord = this.settleScore();
+      const rank = this.pushBoard();
       const cx = this.scale.width / 2;
       const cy = this.scale.height / 2;
       const t1 = this.add.text(cx, cy - 64, 'ALL CLEAR!', {
@@ -599,10 +612,12 @@ export class GameScene extends Phaser.Scene {
         isRecord ? '★ 新纪录! ★' : `历史最高 ${this.bestScore}`, {
         fontSize: '22px', color: isRecord ? '#ffc832' : '#888899'
       }).setOrigin(0.5).setDepth(30);
+      if (rank > 0) this.add.text(cx, cy + 72, '🏆 本局排行 #' + rank, { fontSize: '20px', color: '#7dffda' }).setOrigin(0.5).setDepth(30);
       this.tweens.add({ targets: t1, scale: { from: 0.7, to: 1.15 }, duration: 450, yoyo: true, repeat: -1 });
       this.time.delayedCall(4500, () => this.scene.start('Game', { level: 0, score: 0, lives: 3 }));
     } else {
       const isRecord = win ? false : this.settleScore();
+      const rank = win ? 0 : this.pushBoard();
       const msg = win ? 'STAGE CLEAR!' : 'GAME OVER';
       const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, {
         fontSize: '48px', color: win ? '#66ff66' : '#ff5555', fontStyle: 'bold'
@@ -613,6 +628,7 @@ export class GameScene extends Phaser.Scene {
           isRecord ? `得分 ${this.score} · ★ 新纪录! ★` : `得分 ${this.score} · 历史最高 ${this.bestScore}`, {
           fontSize: '20px', color: isRecord ? '#ffc832' : '#9fe8ff'
         }).setOrigin(0.5).setDepth(30);
+        if (rank > 0) this.add.text(this.scale.width / 2, this.scale.height / 2 + 72, '🏆 本局排行 #' + rank, { fontSize: '18px', color: '#7dffda' }).setOrigin(0.5).setDepth(30);
       }
       this.time.delayedCall(3000, () => {
         if (!win) {
