@@ -301,8 +301,8 @@ export class GameScene extends Phaser.Scene {
     return Math.abs(b.x - t.x) < CONFIG.hitRadius && Math.abs(b.y - t.y) < CONFIG.hitRadius;
   }
 
-  private tryEmote(pool: readonly string[], color: string): void {
-    if (this.emoteCd > 0 || this.ended) return;
+  private tryEmote(pool: readonly string[], color: string, force = false): void {
+    if (!force && (this.emoteCd > 0 || this.ended)) return;
     this.emoteCd = CONFIG.emoteCooldownSec;
     const line = pool[Phaser.Math.Between(0, pool.length - 1)];
     this.fx.emote(line, color);
@@ -534,7 +534,7 @@ export class GameScene extends Phaser.Scene {
     this.audio.play('baseDown');
     this.haptics.fire([60, 40, 60]);
     this.fx.popText(ex, ey - 30, '基地被毁!', '#ff5555');
-    this.tryEmote(EMOTE.eagleFall, '#ff9dc0');
+    this.tryEmote(EMOTE.eagleFall, '#ff9dc0', true);
     this.time.delayedCall(1000, () => this.gameOver(false));
   }
 
