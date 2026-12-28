@@ -1,6 +1,7 @@
 ﻿import Phaser from 'phaser';
 import { LEVELS } from '../data/levels';
 import { loadBest } from '../utils/storage';
+import { CrtOverlay } from '../fx/CrtOverlay';
 
 // B4:门面升级——辉光LOGO/敌人图鉴/紧凑重排
 export class TitleScene extends Phaser.Scene {
@@ -9,6 +10,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+  new CrtOverlay(this);
     const cx = this.scale.width / 2;
 
     const bg = this.add.graphics();
@@ -32,6 +34,9 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({
       targets: logo, scale: { from: 1, to: 1.05 }, duration: 900, yoyo: true, repeat: -1
     });
+    // C3.2: 坦克驶入编排
+    const hero = this.add.image(cx - 400, 100, 'tank').setScale(1.6);
+    this.tweens.add({ targets: hero, x: cx - 210, duration: 900, ease: 'Back.easeOut' });
     this.add.text(cx, 148, '霓虹坦克 · 基地保卫战', {
       fontSize: '18px', color: '#ff4fa8'
     }).setOrigin(0.5);
@@ -47,6 +52,7 @@ export class TitleScene extends Phaser.Scene {
     start.on('pointerover', () => start.setColor('#7dffda'));
     start.on('pointerout', () => start.setColor('#e8e8e8'));
     start.on('pointerdown', () => this.scene.start('Game', { level: 0, score: 0, lives: 3 }));
+    this.tweens.add({ targets: start, alpha: { from: 1, to: 0.75 }, duration: 800, yoyo: true, repeat: -1 });
 
     LEVELS.forEach((_, i) => {
       const btn = this.add.text(cx - 160 + i * 80, 292, `S${i + 1}`, {
@@ -71,14 +77,17 @@ export class TitleScene extends Phaser.Scene {
       { x: cx + 220, tex: 'tankSniper', name: '狙击手', desc: '预判拦截' }
     ];
     rosters.forEach(r => {
-      this.add.rectangle(r.x - 46, 388, 28, 28).setStrokeStyle(1, 0x00f0ff, 0.55);
+      const rect = this.add.rectangle(r.x - 46, 388, 28, 28).setStrokeStyle(1, 0x00f0ff, 0.55);
       this.add.image(r.x - 46, 388, r.tex).setDisplaySize(24, 24);
-      this.add.text(r.x + 8, 388, r.name, {
+      const nameT = this.add.text(r.x + 8, 388, r.name, {
         fontSize: '17px', color: '#e8e8e8', fontStyle: 'bold'
       }).setOrigin(0.5);
-      this.add.text(r.x, 408, r.desc, {
+      const descT = this.add.text(r.x, 408, r.desc, {
         fontSize: '13px', color: '#5a8a9a'
       }).setOrigin(0.5);
+      rect.setInteractive({ useHandCursor: true });
+      rect.on('pointerover', () => { rect.setStrokeStyle(2, 0xffc832, 1); nameT.setColor('#ffc832'); descT.setColor('#e8e8e8'); });
+      rect.on('pointerout', () => { rect.setStrokeStyle(1, 0x00f0ff, 0.55); nameT.setColor('#e8e8e8'); descT.setColor('#5a8a9a'); });
     });
 
     this.add.text(cx, 444, '方向键/WASD 机动 · 触屏有虚拟按键 · 基地被毁即败 · 手机请横屏', {
