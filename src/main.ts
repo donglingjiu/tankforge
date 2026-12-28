@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { GameScene } from './scenes/GameScene';
 import { PauseScene } from './scenes/PauseScene';
+import { EditorScene } from './scenes/EditorScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -16,7 +17,7 @@ const config: Phaser.Types.Core.GameConfig = {
   render: { pixelArt: true, roundPixels: true },
   backgroundColor: '#1a1a2e',
   input: { gamepad: true },
-  scene: [BootScene, TitleScene, GameScene, PauseScene]
+  scene: [BootScene, TitleScene, GameScene, PauseScene, EditorScene]
 };
 
 new Phaser.Game(config);

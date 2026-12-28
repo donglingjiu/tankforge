@@ -36,6 +36,7 @@ interface SceneInit {
   score: number;
   lives: number;
   twoPlayers?: boolean;
+  customGrid?: string[];
 }
 
 export class GameScene extends Phaser.Scene {
@@ -125,7 +126,7 @@ export class GameScene extends Phaser.Scene {
     this.diffHistory.push(this.director.difficulty);
     this.director = { shots: 0, hits: 0, hitsTaken: 0, difficulty: 1.0, assessTimer: CONFIG.directorPeriodSec };
 
-    this.tiles = parseTilemap(expandToHalfGrid(LEVELS[this.levelNo].grid));
+    this.tiles = parseTilemap(expandToHalfGrid(data?.customGrid ?? LEVELS[this.levelNo].grid));
     this.offX = (this.scale.width - FIELD_SIZE) / 2;
     this.offY = (this.scale.height - FIELD_SIZE) / 2;
     this.spawnPoints = CONFIG.spawnPoints.map(p => ({ x: this.offX + p.x, y: this.offY + p.y }));

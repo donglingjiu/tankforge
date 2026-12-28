@@ -58,6 +58,12 @@ export class TitleScene extends Phaser.Scene {
     duo.on('pointerover', () => duo.setColor('#7dffda'));
     duo.on('pointerout', () => duo.setColor('#e8e8e8'));
     duo.on('pointerdown', () => this.scene.start('Game', { level: 0, score: 0, lives: 3, twoPlayers: true }));
+    const ed = this.add.text(cx, 436, '🛠 关卡编辑器', {
+      fontSize: '20px', color: '#e8e8e8'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    ed.on('pointerover', () => ed.setColor('#ffc832'));
+    ed.on('pointerout', () => ed.setColor('#e8e8e8'));
+    ed.on('pointerdown', () => this.scene.start('Editor'));
     this.tweens.add({ targets: start, alpha: { from: 1, to: 0.75 }, duration: 800, yoyo: true, repeat: -1 });
 
     LEVELS.forEach((_, i) => {

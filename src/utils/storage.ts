@@ -16,3 +16,25 @@ export function saveBest(score: number): void {
     // 存储不可用时静默降级:本局内仍可对比
   }
 }
+const CUSTOM_KEY = 'tankforge.custom';
+
+// D4:自定义关卡——13×13全格字符网格,与LEVELS.grid同形态
+export function loadCustom(): string[] | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_KEY);
+    if (!raw) return null;
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr) || arr.length !== 13) return null;
+    return arr.every(r => typeof r === 'string' && r.length === 13) ? arr : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCustom(grid: string[]): void {
+  try {
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(grid));
+  } catch {
+    // 存储不可用时静默降级
+  }
+}
