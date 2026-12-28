@@ -12,6 +12,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { AudioManager } from '../audio/AudioManager';
 import { Haptics } from '../ui/Haptics';
 import { PauseScene } from './PauseScene';
+import { CrtOverlay } from '../fx/CrtOverlay';
 
 
 const COLORS: Partial<Record<TileType, number>> = {
@@ -91,6 +92,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: SceneInit): void {
+    new CrtOverlay(this);
     this.levelNo = data?.level ?? 0;
     this.score = data?.score ?? 0;
     this.lives = data?.lives ?? 3;
