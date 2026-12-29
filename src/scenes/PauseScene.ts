@@ -13,6 +13,11 @@ export class PauseScene extends Phaser.Scene {
     this.add.text(cx, cy - 80, '已暂停', {
       fontSize: '36px', color: '#00f0ff', fontStyle: 'bold'
     }).setOrigin(0.5);
+    // D6: 状态提示——一眼知道为什么暂停、怎么继续
+    const hint = this.add.text(cx, cy - 36, '战斗挂起中 · 点按钮或按括号键继续', {
+      fontSize: '15px', color: '#9fe8ff'
+    }).setOrigin(0.5).setAlpha(0.85);
+    this.tweens.add({ targets: hint, alpha: { from: 0.85, to: 0.4 }, duration: 900, yoyo: true, repeat: -1 });
 
     const opts = [
       { t: '▶  继续作战（ESC）', act: () => { this.scene.stop(); this.scene.resume('Game'); } },
