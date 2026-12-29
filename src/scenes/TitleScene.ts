@@ -75,7 +75,7 @@ export class TitleScene extends Phaser.Scene {
       btn.on('pointerout', () => btn.setColor('#9fe8ff'));
       btn.on('pointerdown', () => this.scene.start('Game', { level: i, score: 0, lives: 3 }));
     });
-    this.add.text(cx, 330, '—— 选关练习 ——', {
+    this.add.text(cx - 110, 330, '—— 选关练习 ——', {
       fontSize: '14px', color: '#5a8a9a'
     }).setOrigin(0.5);
 

@@ -1,7 +1,7 @@
 ﻿import Phaser from 'phaser';
 import { LEVELS } from '../data/levels';
 import { CONFIG, PALETTE } from '../config';
-import { loadBest, saveBest } from '../utils/storage';
+import { loadBest, saveBest, loadMuted, saveMuted } from '../utils/storage';
 import { expandToHalfGrid, parseTilemap, TileType, isBlocked, TILE_SIZE, FIELD_SIZE } from '../utils/tilemap';
 import { Tank, Dir } from '../entities/Tank';
 import { Bullet } from '../entities/Bullet';
@@ -105,6 +105,7 @@ export class GameScene extends Phaser.Scene {
     this.lives = data?.lives ?? 3;
     this.twoPlayers = data?.twoPlayers ?? false;
     this.bestScore = loadBest();
+    this.audio.setMuted(loadMuted()); // D7:静音状态恢复
 
     this.enemies = [];
     this.enemyBullets = [];
@@ -779,7 +780,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); this.haptics.toggleMute(); this.fx.popText(this.players[0].x, this.players[0].y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
+    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { const m = this.audio.toggleMute(); saveMuted(m); this.haptics.toggleMute(); this.fx.popText(this.players[0].x, this.players[0].y - 34, m ? '🔇 已静音' : '🔊 音效开', '#9fe8ff'); }
     if (this.twoPlayers) {
       if (Phaser.Input.Keyboard.JustDown(this.fireKey)) this.fire(this.players[0]);
       if (Phaser.Input.Keyboard.JustDown(this.enterKey)) this.fire(this.players[1]);

@@ -38,3 +38,14 @@ export function saveCustom(grid: string[]): void {
     // 存储不可用时静默降级
   }
 }
+
+// D7:静音状态持久化
+const MUTED_KEY = 'tankforge.muted';
+
+export function loadMuted(): boolean {
+  try { return localStorage.getItem(MUTED_KEY) === '1'; } catch { return false; }
+}
+
+export function saveMuted(m: boolean): void {
+  try { localStorage.setItem(MUTED_KEY, m ? '1' : '0'); } catch { }
+}

@@ -65,5 +65,6 @@ export class AudioManager {
         }
     }
 
+    setMuted(m: boolean): void { this.muted = m; } // D7:静音状态恢复
     toggleMute(): boolean { this.muted = !this.muted; return this.muted; }
 }

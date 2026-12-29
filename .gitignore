@@ -8,3 +8,6 @@ coverage/
 Thumbs.db
 .vscode/
 *.bak-d6
+*.bak-d7
+*.bak-d7b
+*.bak-d7c
