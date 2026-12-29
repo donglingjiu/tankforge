@@ -34,11 +34,13 @@ export class Tank extends Phaser.GameObjects.Sprite {
     if (dir !== this.facing) {
       this.facing = dir;
       this.setRotation(Phaser.Math.DegToRad(dir));
-      const HALF = TILE_SIZE;
+      const CELL = TILE_SIZE * 2;                     // 32px全格=坦克边长
       if (dir === Dir.UP || dir === Dir.DOWN) {
-        this.x = Math.floor(this.x / HALF) * HALF + HALF / 2;
+        const sx = Math.round(this.x / CELL) * CELL;  // 最近全格中心(旧半格吸附令30px碰撞盒斜跨1.5全格而卡墙)
+        if (canPass(sx, this.y)) { this.x = sx; }     // 吸附安全才应用,否则原地转向不卡死
       } else {
-        this.y = Math.floor(this.y / HALF) * HALF + HALF / 2;
+        const sy = Math.round(this.y / CELL) * CELL;
+        if (canPass(this.x, sy)) { this.y = sy; }
       }
     }
 
