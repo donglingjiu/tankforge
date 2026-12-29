@@ -64,6 +64,7 @@ export class TitleScene extends Phaser.Scene {
     ed.on('pointerover', () => ed.setColor('#ffc832'));
     ed.on('pointerout', () => ed.setColor('#e8e8e8'));
     ed.on('pointerdown', () => this.scene.start('Editor'));
+    this.input.keyboard!.on('keydown-E', () => this.scene.start('Editor')); // D7
     this.tweens.add({ targets: start, alpha: { from: 1, to: 0.75 }, duration: 800, yoyo: true, repeat: -1 });
 
     LEVELS.forEach((_, i) => {
